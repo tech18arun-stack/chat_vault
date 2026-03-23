@@ -1,0 +1,69 @@
+name: chat_vault
+description: "ChatVault - Secure WhatsApp-style messenger with File Manager"
+publish_to: 'none'
+
+version: 2.0.0
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+  
+  # Appwrite backend
+  appwrite: ^22.0.0
+
+  # State management
+  provider: ^6.1.1
+  
+  # Contacts permission and access
+  flutter_contacts: ^1.1.9+2
+  permission_handler: ^11.1.0
+  
+  # Image and file picking
+  image_picker: ^1.1.2
+  file_picker: ^8.1.2
+  
+  # Sharing (for invite feature)
+  share_plus: ^7.2.1
+  
+  # Local storage for session
+  shared_preferences: ^2.2.2
+  
+  # Phone number input
+  intl_phone_field: ^3.2.0
+  
+  # Cached images
+  cached_network_image: ^3.3.1
+
+  # Video player for status videos
+  video_player: ^2.8.2
+
+  # UUID for chat IDs
+  uuid: ^4.2.2
+  
+  # Path provider
+  path_provider: ^2.1.2
+  
+  # URL launcher
+  url_launcher: ^6.2.4
+  
+  # Shimmer loading effect
+  shimmer: ^3.0.0
+
+  # Google Fonts for premium typography
+  google_fonts: ^6.2.1
+
+  # Date/time formatting
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
