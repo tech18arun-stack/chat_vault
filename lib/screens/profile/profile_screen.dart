@@ -5,7 +5,9 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
+import '../../constants/app_constants.dart';
 import '../chat/conversation_screen.dart';
+import 'analytics_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -83,9 +85,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       userProfile.profileImage != null
                           ? CachedNetworkImage(
                               imageUrl: userProfile.profileImage!,
+                              httpHeaders: AppConstants.appwriteHeaders,
                               fit: BoxFit.cover,
                               placeholder: (context, url) => Container(
-                                color: theme.primaryColor.withOpacity(0.5),
+                                color: theme.primaryColor.withValues(alpha: 0.5),
                                 child: const Center(
                                   child: CircularProgressIndicator(
                                     color: Colors.white,
@@ -102,7 +105,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             )
                           : Container(
-                              color: theme.primaryColor.withOpacity(0.8),
+                              color: theme.primaryColor.withValues(alpha: 0.8),
                               child: Center(
                                 child: Text(
                                   userProfile.name.isNotEmpty
@@ -189,14 +192,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           otherPhone: userProfile.phoneNumber,
                         );
                         if (chat != null && mounted) {
-                          // ignore: use_build_context_synchronously
+                          if (!context.mounted) return;
                           Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (_) => ConversationScreen(
-                                chatId: chat.chatId,
-                                otherPhone: userProfile.phoneNumber,
-                                otherName: 'Saved Messages',
+                                chat: chat,
                               ),
                             ),
                           );
@@ -208,6 +209,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       iconColor: Colors.amber[700]!,
                       title: 'Shared Files',
                       onTap: () => _showNotImplemented(context),
+                    ),
+                    _buildActionTile(
+                      icon: Icons.analytics_rounded,
+                      iconColor: Colors.purple,
+                      title: 'Vault Analytics',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const AnalyticsScreen()),
+                      ),
                     ),
                     _buildSectionHeader('Settings'),
                     _buildActionTile(
@@ -302,7 +312,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: iconColor.withOpacity(0.1),
+            color: iconColor.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(icon, color: iconColor, size: 20),
@@ -336,13 +346,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
 
       if (image == null) {
-        debugPrint('[Profile] User cancelled image selection');
+
         return;
       }
 
-      debugPrint('[Profile] Profile image selected: ${image.path}');
-      debugPrint('[Profile] User phone: ${authProvider.userProfile?.phoneNumber}');
-      debugPrint('[Profile] User ID: ${authProvider.currentUser?.$id}');
+
 
       // Show loading indicator
       if (!mounted) return;
@@ -357,16 +365,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       // Wait a bit to ensure dialog is shown
       await Future.delayed(const Duration(milliseconds: 100));
 
-      debugPrint('[Profile] Calling updateProfileImage...');
       bool? success;
       try {
         success = await authProvider.updateProfileImage(image.path);
       } catch (e) {
-        debugPrint('[Profile] Exception during updateProfileImage: $e');
+
         success = false;
       }
-      debugPrint('[Profile] Update result: $success');
-      debugPrint('[Profile] Error message: ${authProvider.errorMessage}');
+
 
       // Dismiss dialog safely
       if (mounted && Navigator.of(context).canPop()) {
@@ -378,9 +384,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) {
         // Get the actual error message if failed
         String errorMsg = authProvider.errorMessage ?? 'Unknown error occurred';
-        
-        debugPrint('[Profile] Showing result: success=$success, error=$errorMsg');
-        
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -397,8 +401,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
       }
     } catch (e) {
-      debugPrint('[Profile] Exception: $e');
-      
+
       // Dismiss dialog on error
       if (mounted && Navigator.of(context).canPop()) {
         Navigator.of(context).pop();

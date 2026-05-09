@@ -57,8 +57,20 @@ dependencies:
   # Google Fonts for premium typography
   google_fonts: ^6.2.1
 
+  # Encryption for E2EE
+  encrypt: ^5.0.3
+  
+  # AI features (Smart Replies)
+  google_generative_ai: ^0.4.7
+
+  # Robust cryptography for E2EE
+  cryptography: ^2.7.0
+
   # Date/time formatting
   intl: ^0.19.0
+
+  # Secure storage for E2EE private keys
+  flutter_secure_storage: ^9.2.2
 
 dev_dependencies:
   flutter_test:

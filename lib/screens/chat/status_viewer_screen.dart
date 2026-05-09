@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:video_player/video_player.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../constants/app_constants.dart';
+import '../../core/constants/enums.dart';
 import '../../models/status_model.dart';
 import '../../theme/app_theme.dart';
 
@@ -74,10 +76,11 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
     _animationController.stop();
     _animationController.reset();
 
-    if (status.mediaType == 'video' && status.mediaUrl.isNotEmpty) {
+    if (status.mediaType == StatusType.video && status.mediaUrl.isNotEmpty) {
       _isVideo = true;
       _videoController = VideoPlayerController.networkUrl(
         Uri.parse(status.mediaUrl),
+        httpHeaders: AppConstants.appwriteHeaders,
       )..initialize().then((_) {
           if (mounted) {
             setState(() {});
@@ -195,7 +198,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                           children: [
                             CircleAvatar(
                               radius: 18,
-                              backgroundColor: AppTheme.primaryColor.withOpacity(0.2),
+                              backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.2),
                               child: Text(
                                 widget.userName.isNotEmpty
                                     ? widget.userName[0].toUpperCase()
@@ -222,7 +225,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
                             Text(
                               _getTimeAgo(currentStatus.createdAt),
                               style: TextStyle(
-                                color: Colors.white.withOpacity(0.7),
+                                color: Colors.white.withValues(alpha: 0.7),
                                 fontSize: 12,
                               ),
                             ),
@@ -293,7 +296,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
   }
 
   Widget _buildStatusContent(StatusModel status) {
-    if (status.mediaType == 'video' && status.mediaUrl.isNotEmpty) {
+    if (status.mediaType == StatusType.video && status.mediaUrl.isNotEmpty) {
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -310,7 +313,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
             ),
         ],
       );
-    } else if (status.mediaType == 'text') {
+    } else if (status.mediaType == StatusType.text) {
       // Text-only status
       return Container(
         decoration: BoxDecoration(
@@ -336,6 +339,7 @@ class _StatusViewerScreenState extends State<StatusViewerScreen>
       // Image status
       return CachedNetworkImage(
         imageUrl: status.mediaUrl,
+        httpHeaders: AppConstants.appwriteHeaders,
         fit: BoxFit.contain,
         placeholder: (context, url) => const Center(
           child: CircularProgressIndicator(color: Colors.white),
@@ -409,7 +413,7 @@ class AnimatedBar extends StatelessWidget {
       builder: (context, constraints) {
         final baseColor = position < currentIndex
             ? Colors.white
-            : Colors.white.withOpacity(0.3);
+            : Colors.white.withValues(alpha: 0.3);
 
         return Stack(
           children: [

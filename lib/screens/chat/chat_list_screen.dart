@@ -8,12 +8,14 @@ import '../../providers/status_provider.dart';
 import '../../services/status_service.dart';
 import '../../models/chat_model.dart';
 import '../../services/contact_service.dart';
+import '../../constants/app_constants.dart';
 import '../../theme/app_theme.dart';
 import '../contacts/contacts_screen.dart';
 import '../files/file_manager_screen.dart';
 import '../profile/profile_screen.dart';
 import 'conversation_screen.dart';
 import 'status_viewer_screen.dart';
+import '../ai/ai_assistant_screen.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
@@ -25,14 +27,12 @@ class ChatListScreen extends StatefulWidget {
 class _ChatListScreenState extends State<ChatListScreen> with TickerProviderStateMixin {
   int _selectedIndex = 0;
   final _searchController = TextEditingController();
-  final String _searchQuery = '';
-  final bool _showSearch = false;
 
   final List<Widget> _screens = const [
     _ChatsTab(),
     _StatusTab(),
-    ContactsScreen(),
     FileManagerScreen(),
+    AIAssistantScreen(),
     ProfileScreen(),
   ];
 
@@ -100,7 +100,7 @@ class _ChatListScreenState extends State<ChatListScreen> with TickerProviderStat
         decoration: BoxDecoration(
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.08),
+              color: Colors.black.withValues(alpha: 0.08),
               blurRadius: 20,
               offset: const Offset(0, -4),
             ),
@@ -123,14 +123,14 @@ class _ChatListScreenState extends State<ChatListScreen> with TickerProviderStat
               label: 'Status',
             ),
             NavigationDestination(
-              icon: Icon(Icons.people_outline_rounded),
-              selectedIcon: Icon(Icons.people_rounded),
-              label: 'Contacts',
-            ),
-            NavigationDestination(
               icon: Icon(Icons.folder_outlined),
               selectedIcon: Icon(Icons.folder_rounded),
               label: 'Files',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.auto_awesome_outlined),
+              selectedIcon: Icon(Icons.auto_awesome_rounded),
+              label: 'AI',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
@@ -215,20 +215,31 @@ class _ChatsTabState extends State<_ChatsTab> {
                 color: isDark ? Colors.white : const Color(0xFF111B21)),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             onSelected: (value) {
-              if (value == 'new_group') {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Group chats coming soon!')),
+              if (value == 'settings') {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
                 );
-              }
+              } 
             },
             itemBuilder: (context) => [
               const PopupMenuItem(
-                value: 'new_group',
+                value: 'settings',
                 child: Row(
                   children: [
-                    Icon(Icons.group_add_rounded, size: 20),
+                    Icon(Icons.settings_rounded, size: 20),
                     SizedBox(width: 12),
-                    Text('New Group'),
+                    Text('Settings'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'logout',
+                child: Row(
+                  children: [
+                    Icon(Icons.logout_rounded, size: 20),
+                    SizedBox(width: 12),
+                    Text('Logout'),
                   ],
                 ),
               ),
@@ -244,7 +255,7 @@ class _ChatsTabState extends State<_ChatsTab> {
                   final otherPhone = chat.getOtherParticipant(
                     authProvider.userProfile?.phoneNumber ?? '',
                   );
-                  return otherPhone.contains(_searchQuery);
+                  return (otherPhone ?? '').toLowerCase().contains(_searchQuery);
                 }).toList();
 
           return CustomScrollView(
@@ -399,14 +410,14 @@ class _StatusItem extends StatelessWidget {
     return GestureDetector(
       onTap: () {
         if (isMe) {
-          _showStatusOptions(context);
+          _showTextStatusDialog(context, phone);
         } else if (hasStatus) {
           Navigator.push(
             context,
             PageRouteBuilder(
               pageBuilder: (context, animation, secondaryAnimation) => StatusViewerScreen(
                 statuses: List.from(statuses),
-                userName: contact.name.isNotEmpty ? contact.name : phone,
+                userName: contact.name.isNotEmpty ? contact.name : (phone.isNotEmpty ? phone : 'Unknown'),
               ),
               transitionsBuilder: (context, animation, secondaryAnimation, child) {
                 return FadeTransition(
@@ -448,11 +459,12 @@ class _StatusItem extends StatelessWidget {
                     ),
                     child: CircleAvatar(
                       radius: 22,
-                      backgroundColor: AppTheme.primaryColor.withOpacity(0.15),
+                      backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.15),
                       child: profileImage != null
                           ? ClipOval(
                               child: CachedNetworkImage(
                                 imageUrl: profileImage,
+                                httpHeaders: AppConstants.appwriteHeaders,
                                 width: 44,
                                 height: 44,
                                 fit: BoxFit.cover,
@@ -521,101 +533,104 @@ class _StatusItem extends StatelessWidget {
     );
   }
 
-  void _showStatusOptions(BuildContext context) {
-    Navigator.pop(context); // Close any existing dialog
-    _showTextStatusDialog(context);
-  }
 }
 
-// Removed photo and video status - text status only
-
-  void _showTextStatusDialog(BuildContext context) {
-    final controller = TextEditingController();
-    bool isUploading = false;
-    
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: Text('Post Text Status', style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
-            content: isUploading
-                ? const Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CircularProgressIndicator(),
-                      SizedBox(height: 16),
-                      Text(
-                        'Posting status...',
-                        style: TextStyle(fontSize: 14, color: Colors.grey),
-                      ),
-                    ],
-                  )
-                : TextField(
-                    controller: controller,
-                    maxLines: 4,
-                    maxLength: 700,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      hintText: "What's on your mind?",
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+void _showTextStatusDialog(BuildContext context, String userPhone) {
+  final controller = TextEditingController();
+  bool isUploading = false;
+  
+  showDialog(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (context, setDialogState) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text('Post Text Status', style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
+          content: isUploading
+              ? const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(),
+                    SizedBox(height: 16),
+                    Text(
+                      'Posting status...',
+                      style: TextStyle(fontSize: 14, color: Colors.grey),
                     ),
+                  ],
+                )
+              : TextField(
+                  controller: controller,
+                  maxLines: 4,
+                  maxLength: 700,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    hintText: "What's on your mind?",
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-            actions: [
-              if (!isUploading) ...[
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel'),
                 ),
-                ElevatedButton(
-                  onPressed: () async {
-                    final text = controller.text.trim();
-                    if (text.isEmpty) return;
+          actions: [
+            if (!isUploading) ...[
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  final text = controller.text.trim();
+                  if (text.isEmpty) return;
 
-                    setDialogState(() => isUploading = true);
+                  setDialogState(() => isUploading = true);
 
-                    final statusProvider = context.read<StatusProvider>();
-                    final result = await statusProvider.uploadTextStatus(
-                      userPhone: widget.userPhone,
-                      text: text,
-                    );
+                  final statusProvider = context.read<StatusProvider>();
+                  final result = await statusProvider.uploadTextStatus(
+                    userPhone: userPhone,
+                    text: text,
+                  );
 
-                    if (context.mounted) {
-                      Navigator.pop(ctx); // Close dialog
+                  if (context.mounted) {
+                    Navigator.pop(ctx); // Close dialog
 
-                      if (result.success) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: const Text('✅ Status posted!'),
-                            backgroundColor: AppTheme.primaryColor,
-                            behavior: SnackBarBehavior.floating,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            margin: const EdgeInsets.all(16),
-                          ),
-                        );
-                      } else {
-                        String userMessage = _getUploadErrorMessage(result.code);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('❌ $userMessage'),
-                            backgroundColor: Colors.red[700],
-                            behavior: SnackBarBehavior.floating,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            margin: const EdgeInsets.all(16),
-                          ),
-                        );
-                      }
+                    if (result.success) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: const Text('✅ Status posted!'),
+                          backgroundColor: AppTheme.primaryColor,
+                          behavior: SnackBarBehavior.floating,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          margin: const EdgeInsets.all(16),
+                        ),
+                      );
+                    } else {
+                      String userMessage = _getUploadErrorMessage(result.code);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('❌ $userMessage'),
+                          backgroundColor: Colors.red[700],
+                          behavior: SnackBarBehavior.floating,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          margin: const EdgeInsets.all(16),
+                        ),
+                      );
                     }
-                  },
-                  child: const Text('Post'),
-                ),
-              ],
+                  }
+                },
+                child: const Text('Post'),
+              ),
             ],
-          );
-        },
-      ),
-    );
+          ],
+        );
+      },
+    ),
+  );
+}
+
+String _getUploadErrorMessage(StatusUploadCode code) {
+  switch (code) {
+    case StatusUploadCode.permissionDenied: return 'Permission denied. Check settings.';
+    case StatusUploadCode.networkError: return 'Network error. Try again.';
+    case StatusUploadCode.fileTooLarge: return 'File is too large.';
+    case StatusUploadCode.invalidFileType: return 'Invalid file type.';
+    default: return 'Failed to post status.';
   }
 }
 
@@ -685,11 +700,12 @@ class _StatusTab extends StatelessWidget {
                         ),
                         child: CircleAvatar(
                           radius: 22,
-                          backgroundColor: AppTheme.primaryColor.withOpacity(0.1),
+                          backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
                           child: profileImage != null
                               ? ClipOval(
                                   child: CachedNetworkImage(
                                     imageUrl: profileImage,
+                                    httpHeaders: AppConstants.appwriteHeaders,
                                     width: 44,
                                     height: 44,
                                     fit: BoxFit.cover,
@@ -712,7 +728,7 @@ class _StatusTab extends StatelessWidget {
                       title: Text(displayName,
                           style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
                       subtitle: Text(
-                        status.caption ?? status.mediaType,
+                        status.caption ?? status.mediaType.name.toString(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(fontSize: 13),
@@ -741,7 +757,7 @@ class _StatusTab extends StatelessWidget {
       floatingActionButton: FloatingActionButton(
         onPressed: () {
           final userPhone = authProvider.userProfile?.phoneNumber ?? '';
-          _showTextStatusDialog(context, userPhone: userPhone);
+          _showTextStatusDialog(context, userPhone);
         },
         child: const Icon(Icons.add),
       ),
@@ -758,61 +774,96 @@ class _ChatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-                const SizedBox(width: 14),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final chatProvider = context.watch<ChatProvider>();
 
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              displayName,
-                              style: GoogleFonts.inter(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 15,
-                                color: isDark ? Colors.white : const Color(0xFF111B21),
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (timeStr.isNotEmpty)
-                            Text(
-                              timeStr,
-                              style: GoogleFonts.inter(
-                                fontSize: 11,
-                                color: Colors.grey[500],
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              lastMsg,
-                              style: GoogleFonts.inter(
-                                fontSize: 13,
-                                color: isDark ? Colors.grey[400] : Colors.grey[600],
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+    final otherPhone = chat.getOtherParticipant(currentUserPhone) ?? '';
+    final contact = chatProvider.registeredContacts.firstWhere(
+      (c) => c.phoneNumber == otherPhone,
+      orElse: () => Contact(name: otherPhone, phoneNumber: otherPhone),
+    );
+
+    final displayName = chat.isGroup 
+        ? (chat.groupName ?? 'Group') 
+        : (contact.name.isNotEmpty ? contact.name : otherPhone);
+    
+    final profileImage = chat.isGroup ? chat.groupImage : contact.userProfile?.profileImage;
+    
+    final lastMsg = chat.lastMessage ?? 'No messages yet';
+    final time = chat.lastMessageTime;
+    String timeStr = '';
+    if (time != null) {
+      final now = DateTime.now();
+      if (now.day == time.day && now.month == time.month && now.year == time.year) {
+        timeStr = '${time.hour}:${time.minute.toString().padLeft(2, '0')}';
+      } else {
+        timeStr = '${time.day}/${time.month}';
+      }
+    }
+
+    return InkWell(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ConversationScreen(chat: chat),
           ),
         );
       },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 28,
+              backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
+              backgroundImage: profileImage != null ? CachedNetworkImageProvider(profileImage) : null,
+              child: profileImage == null
+                  ? Icon(chat.isGroup ? Icons.groups_rounded : Icons.person_rounded, 
+                         color: AppTheme.primaryColor)
+                  : null,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        displayName,
+                        style: GoogleFonts.inter(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
+                      ),
+                      Text(
+                        timeStr,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey[500],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    lastMsg,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: isDark ? Colors.grey[400] : Colors.grey[600],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

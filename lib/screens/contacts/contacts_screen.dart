@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../constants/app_constants.dart';
 import '../../services/contact_service.dart' as cs;
 import '../chat/conversation_screen.dart';
 
@@ -166,18 +167,6 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 if (!_isSearching) ...[
                   const SizedBox(height: 8),
                   _buildActionItem(
-                    Icons.group_add_rounded,
-                    'New Group',
-                    theme,
-                    () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Group feature coming soon!'),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildActionItem(
                     Icons.person_add_rounded,
                     'New Contact',
                     theme,
@@ -189,11 +178,6 @@ class _ContactsScreenState extends State<ContactsScreen> {
                       );
                     },
                   ),
-                  _buildActionItem(Icons.hub_rounded, 'Communities', theme, () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Communities coming soon!')),
-                    );
-                  }),
 
                   const Padding(
                     padding: EdgeInsets.only(left: 16, top: 20, bottom: 8),
@@ -211,6 +195,23 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 ...registered.map(
                   (contact) => _buildContactTile(contact, true, theme),
                 ),
+                if (unregistered.isNotEmpty) ...[
+                  const Padding(
+                    padding: EdgeInsets.only(left: 16, top: 20, bottom: 8),
+                    child: Text(
+                      'INVITE TO CHATVAULT',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                        color: Colors.grey,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ),
+                  ...unregistered.map(
+                    (contact) => _buildContactTile(contact, false, theme),
+                  ),
+                ],
                 const SizedBox(height: 40),
               ],
             ),
@@ -230,7 +231,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
       leading: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: theme.primaryColor.withOpacity(0.1),
+          color: theme.primaryColor.withValues(alpha: 0.1),
           shape: BoxShape.circle,
         ),
         child: Icon(icon, color: theme.primaryColor, size: 22),
@@ -255,12 +256,13 @@ class _ContactsScreenState extends State<ContactsScreen> {
           CircleAvatar(
             radius: 24,
             backgroundColor: isRegistered
-                ? theme.primaryColor.withOpacity(0.1)
+                ? theme.primaryColor.withValues(alpha: 0.1)
                 : Colors.grey[200],
             child: profileImage != null
                 ? ClipOval(
                     child: CachedNetworkImage(
                       imageUrl: profileImage,
+                      httpHeaders: AppConstants.appwriteHeaders,
                       width: 48,
                       height: 48,
                       fit: BoxFit.cover,
@@ -341,9 +343,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => ConversationScreen(
-            chatId: chat.chatId,
-            otherPhone: phoneNumber,
-            otherName: phoneNumber,
+            chat: chat,
           ),
         ),
       );

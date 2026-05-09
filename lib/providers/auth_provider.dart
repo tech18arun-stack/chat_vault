@@ -34,7 +34,7 @@ class AuthProvider extends ChangeNotifier {
         );
       }
     } catch (e) {
-      debugPrint('Init auth error: $e');
+
       // Don't set error — just treat as not logged in
     } finally {
       _isLoading = false;
@@ -143,18 +143,7 @@ class AuthProvider extends ChangeNotifier {
         profileImageUrl: profileImageUrl,
       );
 
-      debugPrint('[AuthProvider] UpdateProfile result: $result');
-
-      if (result == null) {
-        debugPrint('[AuthProvider] UpdateProfile returned null');
-        _errorMessage = 'Profile update returned null';
-        _isLoading = false;
-        notifyListeners();
-        return false;
-      }
-
       final success = result['success'] as bool?;
-      debugPrint('[AuthProvider] UpdateProfile success value: $success');
 
       if (success == true) {
         _userProfile = result['profile'] as UserModel?;
@@ -163,7 +152,7 @@ class AuthProvider extends ChangeNotifier {
         return true;
       } else {
         _errorMessage = result['error'] as String? ?? 'Update failed';
-        debugPrint('[AuthProvider] UpdateProfile failed: $_errorMessage');
+
         _isLoading = false;
         notifyListeners();
         return false;
@@ -172,7 +161,7 @@ class AuthProvider extends ChangeNotifier {
       _errorMessage = e.toString();
       _isLoading = false;
       notifyListeners();
-      debugPrint('[AuthProvider] UpdateProfile error: $e');
+
       return false;
     }
   }
@@ -180,14 +169,13 @@ class AuthProvider extends ChangeNotifier {
   // Update profile image
   Future<bool> updateProfileImage(String imagePath) async {
     if (_currentUser == null) {
-      debugPrint('[AuthProvider] Update profile image: User not logged in');
+
       return false;
     }
 
     try {
-      debugPrint('[AuthProvider] Starting profile image upload...');
-      debugPrint('[AuthProvider] User ID: ${_currentUser!.$id}');
-      debugPrint('[AuthProvider] Image path: $imagePath');
+
+
 
       _isLoading = true;
       // Don't notify during async operation - will notify after completion
@@ -197,21 +185,19 @@ class AuthProvider extends ChangeNotifier {
         imagePath,
       );
 
-      debugPrint('[AuthProvider] Upload result: $imageUrl');
-
       if (imageUrl != null) {
-        debugPrint('[AuthProvider] Updating profile with new image URL...');
+
         final success = await updateProfile(profileImageUrl: imageUrl);
 
         if (!success) {
-          debugPrint('[AuthProvider] Profile update failed: $_errorMessage');
+
         }
 
         _isLoading = false;
         notifyListeners();
         return success;
       }
-      debugPrint('[AuthProvider] Upload returned null');
+
       _errorMessage = 'Upload returned null';
       _isLoading = false;
       notifyListeners();
@@ -220,13 +206,13 @@ class AuthProvider extends ChangeNotifier {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
       _isLoading = false;
       notifyListeners();
-      debugPrint('[AuthProvider] Update profile image error: $_errorMessage');
+
       return false;
     } catch (e) {
       _errorMessage = e.toString();
       _isLoading = false;
       notifyListeners();
-      debugPrint('[AuthProvider] Update profile image error: $e');
+
       return false;
     }
   }
@@ -244,7 +230,7 @@ class AuthProvider extends ChangeNotifier {
         await _chatService.updateUserPresence(_userProfile!.phoneNumber, isOnline);
       }
     } catch (e) {
-      debugPrint('Update presence error: $e');
+
     }
   }
 }

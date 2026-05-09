@@ -115,7 +115,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     'Join ChatVault and start messaging securely',
                     style: GoogleFonts.inter(
                       fontSize: 13,
-                      color: Colors.white.withOpacity(0.8),
+                      color: Colors.white.withValues(alpha: 0.15),
                     ),
                   ),
                 ),

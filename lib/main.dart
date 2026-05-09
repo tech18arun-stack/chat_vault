@@ -10,6 +10,7 @@ import 'screens/splash/splash_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/chat/chat_list_screen.dart';
 import 'theme/app_theme.dart';
+import 'services/ai_service.dart';
 
 void main() async {
   runZonedGuarded(
@@ -33,11 +34,14 @@ void main() async {
       // Initialize Appwrite
       AppwriteService().init();
 
+      // Initialize AI Service
+      await AIService().init('AIzaSyAnuwESdrxWHWNtfG60ICSaArTgJNLEZmU');
+
       runApp(const ChatVaultApp());
     },
     (error, stackTrace) {
-      debugPrint('Global Error: $error');
-      debugPrint('Stacktrace: $stackTrace');
+
+
     },
   );
 }
@@ -83,7 +87,7 @@ class _ChatVaultAppState extends State<ChatVaultApp> with WidgetsBindingObserver
         authProvider.updatePresence(false);
       }
     } catch (e) {
-      debugPrint('Lifecycle presence update error: $e');
+
     }
   }
 

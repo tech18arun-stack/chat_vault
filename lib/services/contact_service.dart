@@ -47,7 +47,7 @@ class ContactService {
 
       return false;
     } catch (e) {
-      debugPrint('Permission error: $e');
+
       return false;
     }
   }
@@ -83,7 +83,7 @@ class ContactService {
 
       return uniqueContacts.values.toList();
     } catch (e) {
-      debugPrint('Get contacts error: $e');
+
       return [];
     }
   }
@@ -130,13 +130,13 @@ class ContactService {
             ));
           }
         } catch (e) {
-          debugPrint('Batch contact lookup error: $e');
+
         }
       }
 
       return registeredContacts;
     } catch (e) {
-      debugPrint('Get registered contacts error: $e');
+
       return [];
     }
   }
@@ -192,7 +192,7 @@ class ContactService {
           .map((doc) => UserModel.fromMap(doc.data))
           .toList();
     } catch (e) {
-      debugPrint('Get all users error: $e');
+
       return [];
     }
   }

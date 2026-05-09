@@ -5,19 +5,19 @@ class AppTheme {
   // Brand Colors
   static const Color primaryColor = Color(0xFF00A884); // WhatsApp green
   static const Color primaryDark = Color(0xFF008069);
-  static const Color accentColor = Color(0xFF25D366);
+  static const Color accentColor = Color(0xFF7C4DFF); // Deep purple accent
   static const Color indigoAccent = Color(0xFF6C63FF);
 
   // Backgrounds
   static const Color lightBg = Color(0xFFF0F2F5);
-  static const Color darkBg = Color(0xFF111B21);
-  static const Color darkSurface = Color(0xFF1F2C34);
-  static const Color darkCard = Color(0xFF2A3942);
+  static const Color darkBg = Color(0xFF0B141A); // Refined background
+  static const Color darkSurface = Color(0xFF182229); // Refined surface
+  static const Color darkCard = Color(0xFF182229); // Matching card color
 
   // Bubble colors
   static const Color sentBubble = Color(0xFF005C4B);
   static const Color receivedBubble = Color(0xFF1F2C34);
-  static const Color sentBubbleLight = Color(0xFFDCF8C6);
+  static const Color sentBubbleLight = Color(0xFFE7FFDB);
   static const Color receivedBubbleLight = Color(0xFFFFFFFF);
 
   // Gradients
@@ -70,7 +70,7 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.white,
-        indicatorColor: primaryColor.withOpacity(0.12),
+        indicatorColor: primaryColor.withValues(alpha: 0.12),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return GoogleFonts.inter(
@@ -187,7 +187,7 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: darkSurface,
-        indicatorColor: primaryColor.withOpacity(0.2),
+        indicatorColor: primaryColor.withValues(alpha: 0.2),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return GoogleFonts.inter(
@@ -248,7 +248,7 @@ class AppTheme {
         elevation: 4,
       ),
       dividerTheme: DividerThemeData(
-        color: Colors.white.withOpacity(0.06),
+        color: Colors.white.withValues(alpha: 0.06),
         thickness: 0.5,
         space: 0,
       ),

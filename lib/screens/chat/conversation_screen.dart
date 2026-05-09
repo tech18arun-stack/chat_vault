@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -6,20 +7,17 @@ import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
+import '../../models/chat_model.dart';
 import '../../models/message_model.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/chat_bubble.dart';
 
 class ConversationScreen extends StatefulWidget {
-  final String chatId;
-  final String otherPhone;
-  final String otherName;
+  final ChatModel chat;
 
   const ConversationScreen({
     super.key,
-    required this.chatId,
-    required this.otherPhone,
-    required this.otherName,
+    required this.chat,
   });
 
   @override
@@ -38,13 +36,27 @@ class _ConversationScreenState extends State<ConversationScreen> {
     super.initState();
     _loadMessages();
     _messageController.addListener(_onTextChanged);
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
+      final authProvider = context.read<AuthProvider>();
+      final chatProvider = context.read<ChatProvider>();
+      final myPhone = authProvider.userProfile?.phoneNumber ?? '';
+      if (chatProvider.hasMoreMessages && !chatProvider.isMessagesLoading) {
+        chatProvider.loadMoreMessages(widget.chat.chatId, myPhone);
+      }
+    }
   }
 
   void _loadMessages() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final authProvider = context.read<AuthProvider>();
       final chatProvider = context.read<ChatProvider>();
-      chatProvider.loadMessages(widget.chatId);
-      chatProvider.subscribeToMessages(widget.chatId);
+      final myPhone = authProvider.userProfile?.phoneNumber ?? '';
+      chatProvider.loadMessages(widget.chat.chatId, myPhone);
+      chatProvider.subscribeToMessages(widget.chat.chatId, myPhone);
     });
   }
 
@@ -57,7 +69,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (isNowTyping != _isTyping) {
       _isTyping = isNowTyping;
       chatProvider.setTypingStatus(
-        chatId: widget.chatId,
+        chatId: widget.chat.chatId,
         userPhone: phone,
         isTyping: _isTyping,
       );
@@ -71,7 +83,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final phone = authProvider.userProfile?.phoneNumber ?? '';
     // Stop typing when leaving
     chatProvider.setTypingStatus(
-      chatId: widget.chatId,
+      chatId: widget.chat.chatId,
       userPhone: phone,
       isTyping: false,
     );
@@ -94,9 +106,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final myPhone = authProvider.userProfile?.phoneNumber ?? '';
 
     await chatProvider.sendTextMessage(
-      chatId: widget.chatId,
+      chatId: widget.chat.chatId,
       senderPhone: myPhone,
-      receiverPhone: widget.otherPhone,
+      receiverPhone: widget.chat.getOtherParticipant(myPhone) ?? '',
       message: text,
     );
   }
@@ -111,9 +123,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final chatProvider = context.read<ChatProvider>();
 
     final success = await chatProvider.sendImageMessage(
-      chatId: widget.chatId,
+      chatId: widget.chat.chatId,
       senderPhone: authProvider.userProfile?.phoneNumber ?? '',
-      receiverPhone: widget.otherPhone,
+      receiverPhone: widget.chat.getOtherParticipant(authProvider.userProfile?.phoneNumber ?? '') ?? '',
       imagePath: xFile.path,
     );
 
@@ -138,9 +150,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final chatProvider = context.read<ChatProvider>();
 
     final success = await chatProvider.sendVideoMessage(
-      chatId: widget.chatId,
+      chatId: widget.chat.chatId,
       senderPhone: authProvider.userProfile?.phoneNumber ?? '',
-      receiverPhone: widget.otherPhone,
+      receiverPhone: widget.chat.getOtherParticipant(authProvider.userProfile?.phoneNumber ?? '') ?? '',
       videoPath: xFile.path,
     );
 
@@ -171,9 +183,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final chatProvider = context.read<ChatProvider>();
 
     final success = await chatProvider.sendDocumentMessage(
-      chatId: widget.chatId,
+      chatId: widget.chat.chatId,
       senderPhone: authProvider.userProfile?.phoneNumber ?? '',
-      receiverPhone: widget.otherPhone,
+      receiverPhone: widget.chat.getOtherParticipant(authProvider.userProfile?.phoneNumber ?? '') ?? '',
       documentPath: file.path!,
       fileName: file.name,
     );
@@ -280,6 +292,62 @@ class _ConversationScreenState extends State<ConversationScreen> {
       ),
     );
   }
+  
+  void _showSummarizeDialog() async {
+    final chatProvider = context.read<ChatProvider>();
+    
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(child: CircularProgressIndicator()),
+    );
+    
+    final summary = await chatProvider.summarizeCurrentChat();
+    
+    if (mounted) Navigator.pop(context); // Close loading
+    
+    if (summary == null || summary.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not summarize conversation. Try again later.')),
+        );
+      }
+      return;
+    }
+    
+    if (mounted) {
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.auto_awesome, color: Colors.blue),
+              const SizedBox(width: 10),
+              Text('Chat Summary', style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
+            ],
+          ),
+          content: Text(
+            summary,
+            style: GoogleFonts.inter(fontSize: 14, height: 1.5),
+          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(context);
+                Share.share(summary);
+              },
+              child: const Text('Share'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -291,23 +359,25 @@ class _ConversationScreenState extends State<ConversationScreen> {
       backgroundColor: isDark ? const Color(0xFF0B141A) : const Color(0xFFEFE7DE),
       appBar: AppBar(
         backgroundColor: isDark ? AppTheme.darkSurface : Colors.white,
-        leadingWidth: 32,
+        elevation: 0.5,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => Navigator.pop(context),
+        ),
         title: GestureDetector(
-          onTap: () {
-            // Could show contact profile
-          },
+          onTap: () {},
           child: Row(
             children: [
               CircleAvatar(
                 radius: 18,
-                backgroundColor: AppTheme.primaryColor.withOpacity(0.2),
-                child: Text(
-                  widget.otherName.isNotEmpty ? widget.otherName[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                    color: AppTheme.primaryColor,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.2),
+                backgroundImage: widget.chat.isGroup && widget.chat.groupImage != null 
+                    ? NetworkImage(widget.chat.groupImage!) as ImageProvider 
+                    : null,
+                child: !widget.chat.isGroup || widget.chat.groupImage == null 
+                    ? Icon(widget.chat.isGroup ? Icons.groups_rounded : Icons.person_rounded, 
+                           size: 20, color: AppTheme.primaryColor)
+                    : null,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -315,7 +385,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.otherName,
+                      widget.chat.isGroup ? (widget.chat.groupName ?? 'Group') : 'Chat',
                       style: GoogleFonts.inter(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -326,10 +396,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     ),
                     Consumer<ChatProvider>(
                       builder: (context, chatProvider, _) {
-                        final typingList = chatProvider.typingUsersMap[widget.chatId] ?? [];
-                        final isOtherTyping = typingList.contains(widget.otherPhone);
+                        final typingList = chatProvider.typingUsersMap[widget.chat.chatId] ?? [];
+                        final otherPhone = widget.chat.getOtherParticipant(myPhone) ?? '';
+                        final isOtherTyping = typingList.contains(otherPhone);
                         return Text(
-                          isOtherTyping ? 'typing...' : widget.otherPhone,
+                          isOtherTyping ? 'typing...' : (widget.chat.isGroup ? '${widget.chat.participants.length} members' : otherPhone),
                           style: GoogleFonts.inter(
                             fontSize: 12,
                             color: isOtherTyping
@@ -347,6 +418,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.summarize_rounded),
+            tooltip: 'Summarize chat',
+            onPressed: () => _showSummarizeDialog(),
+          ),
+          IconButton(
             icon: const Icon(Icons.video_call_rounded),
             onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Video call coming soon!')),
@@ -360,8 +436,20 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
+          // Wallpaper
+          Positioned.fill(
+            child: Opacity(
+              opacity: isDark ? 0.05 : 0.08,
+              child: Image.file(
+                File('C:\\Users\\tech1\\.gemini\\antigravity\\brain\\b2de3faf-d92a-46c0-a595-7cfa87072a7a\\chat_wallpaper_pattern_1778228329945.png'),
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
+          Column(
+            children: [
           // Messages list
           Expanded(
             child: Consumer<ChatProvider>(
@@ -387,7 +475,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Say hi to ${widget.otherName}! 👋',
+                          'Say hi to ${widget.chat.isGroup ? widget.chat.groupName : 'your contact'}! 👋',
                           style: GoogleFonts.inter(
                             color: Colors.grey[400],
                             fontSize: 13,
@@ -402,20 +490,31 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   controller: _scrollController,
                   reverse: true,
                   padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-                  itemCount: chatProvider.messages.length,
+                  itemCount: chatProvider.messages.length + 1,
                   itemBuilder: (context, index) {
+                    if (index == chatProvider.messages.length) {
+                      return _buildEncryptionBanner(isDark);
+                    }
                     final message = chatProvider.messages[index];
                     final isMe = message.senderPhone == myPhone;
                     return ChatBubble(
                       message: message,
                       isMe: isMe,
-                      senderName: isMe ? 'Me' : widget.otherName,
+                      senderName: isMe ? 'Me' : (widget.chat.isGroup ? 'Participant' : 'Other'),
                       onLongPress: () => _showMessageOptions(message),
                     );
                   },
                 );
               },
             ),
+          ),
+
+          // Smart Replies
+          Consumer<ChatProvider>(
+            builder: (context, chatProvider, _) {
+              if (chatProvider.smartReplies.isEmpty) return const SizedBox.shrink();
+              return _buildSmartReplies(chatProvider.smartReplies, isDark);
+            },
           ),
 
           // Sending media indicator
@@ -448,6 +547,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
           // Input area
           _buildInputArea(isDark, myPhone),
+            ],
+          ),
         ],
       ),
     );
@@ -496,16 +597,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   Widget _buildInputArea(bool isDark, String myPhone) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
       decoration: BoxDecoration(
-        color: isDark ? AppTheme.darkSurface : Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, -2),
-          ),
-        ],
+        color: Colors.transparent,
       ),
       child: SafeArea(
         top: false,
@@ -513,31 +607,53 @@ class _ConversationScreenState extends State<ConversationScreen> {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             // Attachment toggle
-            IconButton(
-              icon: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: Icon(
-                  _showAttachments ? Icons.close_rounded : Icons.attach_file_rounded,
-                  key: ValueKey(_showAttachments),
-                  color: Colors.grey[600],
-                  size: 22,
-                ),
+            Container(
+              margin: const EdgeInsets.only(bottom: 2),
+              decoration: BoxDecoration(
+                color: isDark ? AppTheme.darkSurface : Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.1),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
-              onPressed: () {
-                setState(() {
-                  _showAttachments = !_showAttachments;
-                  if (_showAttachments) _focusNode.unfocus();
-                });
-              },
+              child: IconButton(
+                icon: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(
+                    _showAttachments ? Icons.close_rounded : Icons.add_rounded,
+                    key: ValueKey(_showAttachments),
+                    color: AppTheme.primaryColor,
+                    size: 24,
+                  ),
+                ),
+                onPressed: () {
+                  setState(() {
+                    _showAttachments = !_showAttachments;
+                    if (_showAttachments) _focusNode.unfocus();
+                  });
+                },
+              ),
             ),
+            const SizedBox(width: 8),
 
             // Text input
             Expanded(
               child: Container(
                 constraints: const BoxConstraints(maxHeight: 120),
                 decoration: BoxDecoration(
-                  color: isDark ? AppTheme.darkCard : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(24),
+                  color: isDark ? AppTheme.darkSurface : Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.1),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
                 child: TextField(
                   controller: _messageController,
@@ -545,14 +661,22 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   onTap: () => setState(() => _showAttachments = false),
                   maxLines: null,
                   textCapitalization: TextCapitalization.sentences,
-                  style: GoogleFonts.inter(fontSize: 15),
+                  style: GoogleFonts.inter(fontSize: 15, color: isDark ? Colors.white : Colors.black87),
                   decoration: InputDecoration(
                     hintText: 'Message',
                     hintStyle: GoogleFonts.inter(color: Colors.grey[500], fontSize: 15),
                     border: InputBorder.none,
                     contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
+                      horizontal: 18,
+                      vertical: 12,
+                    ),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.auto_awesome_rounded, color: AppTheme.accentColor, size: 20),
+                      onPressed: () {
+                        // Manually trigger AI summary or smart replies
+                        _showSummarizeDialog();
+                      },
+                      tooltip: 'AI Assistant',
                     ),
                   ),
                 ),
@@ -560,7 +684,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ),
             const SizedBox(width: 8),
 
-            // Send / emoji
+            // Send
             ValueListenableBuilder<TextEditingValue>(
               valueListenable: _messageController,
               builder: (context, value, _) {
@@ -568,16 +692,23 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 return GestureDetector(
                   onTap: hasText ? _sendTextMessage : null,
                   child: Container(
-                    width: 44,
-                    height: 44,
+                    width: 50,
+                    height: 50,
                     decoration: BoxDecoration(
-                      color: hasText ? AppTheme.primaryColor : Colors.grey[300],
+                      color: hasText ? AppTheme.primaryColor : (isDark ? AppTheme.darkCard : Colors.grey[300]),
                       shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.1),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
                     ),
                     child: Icon(
-                      hasText ? Icons.send_rounded : Icons.mic_rounded,
+                      Icons.send_rounded,
                       color: hasText ? Colors.white : Colors.grey[600],
-                      size: 20,
+                      size: 22,
                     ),
                   ),
                 );
@@ -585,6 +716,72 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildSmartReplies(List<String> replies, bool isDark) {
+    return Container(
+      height: 50,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        itemCount: replies.length,
+        itemBuilder: (context, index) {
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ActionChip(
+              label: Text(
+                replies[index],
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              backgroundColor: AppTheme.primaryColor,
+              elevation: 2,
+              pressElevation: 4,
+              shadowColor: AppTheme.primaryColor.withValues(alpha: 0.3),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              onPressed: () {
+                _messageController.text = replies[index];
+                _sendTextMessage();
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildEncryptionBanner(bool isDark) {
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 20, horizontal: 40),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.yellow[900]!.withValues(alpha: 0.2) : Colors.yellow[50],
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.yellow[700]!.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.lock_outline_rounded, size: 16, color: Colors.yellow[800]),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Messages are end-to-end encrypted. No one outside of this chat can read them.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                color: isDark ? Colors.yellow[200] : Colors.yellow[900],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

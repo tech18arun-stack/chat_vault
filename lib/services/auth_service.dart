@@ -1,10 +1,11 @@
-import 'dart:io' as io;
 import 'package:flutter/foundation.dart';
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart';
 import '../constants/app_constants.dart';
 import '../models/user_model.dart';
 import 'appwrite_service.dart';
+import 'encryption_service.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class AuthService {
   static final AuthService _instance = AuthService._internal();
@@ -12,10 +13,12 @@ class AuthService {
   AuthService._internal();
 
   final _appwriteService = AppwriteService();
+  final _encryptionService = EncryptionService();
+  final _secureStorage = const FlutterSecureStorage();
 
   Account get _account => _appwriteService.account;
   Databases get _databases => _appwriteService.databases;
-  Storage get _storage => _appwriteService.storage;
+  Storage get _appwriteStorage => _appwriteService.storage;
 
   // Check if user is logged in
   Future<bool> isLoggedIn() async {
@@ -57,12 +60,18 @@ class AuthService {
         password: password,
       );
 
+      // Generate E2EE Key Pair
+      final keyPair = await _encryptionService.generateKeyPair();
+      final publicKeyBase64 = await _encryptionService.getPublicKeyBase64(keyPair);
+      await _encryptionService.savePrivateKey(keyPair);
+
       // Create user profile in database
       final userProfile = UserModel(
         userId: user.$id,
         phoneNumber: phoneNumber,
         name: name,
         about: 'Hey there! I am using ChatVault.',
+        publicKey: publicKeyBase64,
         isOnline: true,
         createdAt: DateTime.now(),
       );
@@ -76,10 +85,8 @@ class AuthService {
 
       return {'success': true, 'user': user, 'profile': userProfile};
     } on AppwriteException catch (e) {
-      debugPrint('Register Appwrite Error: ${e.message} (Code: ${e.code})');
       return {'success': false, 'error': e.message ?? 'Registration failed'};
     } catch (e) {
-      debugPrint('Register Error: $e');
       return {'success': false, 'error': e.toString()};
     }
   }
@@ -101,12 +108,31 @@ class AuthService {
       );
 
       final user = await _account.get();
+
+      // Check if user has a private key locally, if not, check if they have a public key in DB
+      // and decide if we need to regenerate. For simplicity in 2.0, if no private key, we regenerate.
+      final hasLocalKey = await _secureStorage.containsKey(key: 'e2ee_private_key');
+      if (!hasLocalKey) {
+        final profile = await getCurrentUserProfile();
+        if (profile != null) {
+          final keyPair = await _encryptionService.generateKeyPair();
+          final publicKeyBase64 = await _encryptionService.getPublicKeyBase64(keyPair);
+          await _encryptionService.savePrivateKey(keyPair);
+          
+          // Update public key in database
+          await _databases.updateDocument(
+            databaseId: AppConstants.databaseId,
+            collectionId: AppConstants.usersCollectionId,
+            documentId: profile.userId!,
+            data: {'public_key': publicKeyBase64},
+          );
+        }
+      }
+
       return {'success': true, 'user': user};
     } on AppwriteException catch (e) {
-      debugPrint('Login Appwrite Error: ${e.message} (Code: ${e.code})');
       return {'success': false, 'error': e.message ?? 'Login failed'};
     } catch (e) {
-      debugPrint('Login Error: $e');
       return {'success': false, 'error': e.toString()};
     }
   }
@@ -116,7 +142,6 @@ class AuthService {
     try {
       await _account.deleteSession(sessionId: 'current');
     } catch (e) {
-      debugPrint('Logout error: $e');
     }
   }
 
@@ -134,7 +159,6 @@ class AuthService {
       }
       return null;
     } catch (e) {
-      debugPrint('Get profile error: $e');
       return null;
     }
   }
@@ -166,7 +190,6 @@ class AuthService {
         return null;
       }
     } catch (e) {
-      debugPrint('Get current profile error: $e');
       return null;
     }
   }
@@ -180,21 +203,15 @@ class AuthService {
     try {
       final user = await getCurrentUser();
       if (user == null) {
-        debugPrint('[UpdateProfile] User not logged in');
         return {'success': false, 'error': 'User not logged in'};
       }
 
-      debugPrint('[UpdateProfile] Current user ID: ${user.$id}');
-      debugPrint('[UpdateProfile] Updating profile image to: $profileImageUrl');
 
       final currentProfile = await getCurrentUserProfile();
       if (currentProfile == null) {
-        debugPrint('[UpdateProfile] Profile not found for user: ${user.$id}');
         return {'success': false, 'error': 'Profile not found'};
       }
 
-      debugPrint('[UpdateProfile] Current profile image: ${currentProfile.profileImage}');
-      debugPrint('[UpdateProfile] New profile image: $profileImageUrl');
 
       final updatedProfile = currentProfile.copyWith(
         name: name ?? currentProfile.name,
@@ -203,30 +220,16 @@ class AuthService {
       );
 
       final updateData = updatedProfile.toUpdateMap();
-      debugPrint('[UpdateProfile] Update data: $updateData');
-
-      // Check if profile_image is in the update data
-      if (updateData.containsKey('profile_image')) {
-        debugPrint('[UpdateProfile] profile_image in update: ${updateData['profile_image']}');
-      }
-
-      debugPrint('[UpdateProfile] Calling _databases.updateDocument...');
       await _databases.updateDocument(
         databaseId: AppConstants.databaseId,
         collectionId: AppConstants.usersCollectionId,
         documentId: user.$id,
         data: updateData,
       );
-
-      debugPrint('[UpdateProfile] Profile updated successfully');
-      debugPrint('[UpdateProfile] New profile image URL: ${updatedProfile.profileImage}');
       return {'success': true, 'profile': updatedProfile};
     } on AppwriteException catch (e) {
-      debugPrint('[UpdateProfile] Appwrite Error: ${e.message} (Code: ${e.code})');
-      debugPrint('[UpdateProfile] Response: ${e.response}');
       return {'success': false, 'error': e.message ?? 'Update failed'};
     } catch (e) {
-      debugPrint('[UpdateProfile] Error: $e');
       return {'success': false, 'error': e.toString()};
     }
   }
@@ -249,43 +252,34 @@ class AuthService {
   // Upload profile image - with fallback for SDK parsing issues
   Future<String?> uploadProfileImage(String userId, String imagePath) async {
     try {
-      debugPrint('[UploadProfileImage] Starting upload for user: $userId');
-      debugPrint('[UploadProfileImage] Image path: $imagePath');
-      debugPrint('[UploadProfileImage] Bucket ID: ${AppConstants.profileImagesBucketId}');
 
       final file = InputFile.fromPath(
         path: imagePath,
         filename: 'profile_$userId.jpg',
       );
 
-      debugPrint('[UploadProfileImage] File created, uploading via SDK...');
 
       // Generate file ID upfront so we can use it if parsing fails
       final fileId = ID.unique();
-      debugPrint('[UploadProfileImage] Using file ID: $fileId');
 
       try {
         // Try SDK upload first
-        final result = await _storage.createFile(
+        final result = await _appwriteStorage.createFile(
           bucketId: AppConstants.profileImagesBucketId,
           fileId: fileId,
           file: file,
         );
         
-        debugPrint('[UploadProfileImage] SDK upload succeeded! File ID: ${result.$id}');
         
         final imageUrl = AppConstants.getFileViewUrl(
           AppConstants.profileImagesBucketId,
           result.$id,
         );
-        
-        debugPrint('[UploadProfileImage] Generated URL: $imageUrl');
+
         return imageUrl;
       } catch (sdkError) {
         // SDK upload succeeded but response parsing failed
         // The file was uploaded with our fileId, so we can use it
-        debugPrint('[UploadProfileImage] SDK response parsing failed: $sdkError');
-        debugPrint('[UploadProfileImage] Using pre-generated file ID: $fileId');
         
         // Wait a moment for the upload to complete on server
         await Future.delayed(const Duration(milliseconds: 500));
@@ -295,16 +289,12 @@ class AuthService {
           fileId,
         );
         
-        debugPrint('[UploadProfileImage] Generated URL from pre-generated ID: $imageUrl');
         return imageUrl;
       }
       
     } on AppwriteException catch (e) {
-      debugPrint('[UploadProfileImage] Appwrite Error: ${e.message} (Code: ${e.code})');
       throw Exception('${e.message ?? 'Upload failed'} (Code: ${e.code})');
-    } catch (e, stackTrace) {
-      debugPrint('[UploadProfileImage] Error: $e');
-      debugPrint('[UploadProfileImage] Stack: $stackTrace');
+    } catch (e) {
       throw Exception('Upload failed: ${e.toString()}');
     }
   }

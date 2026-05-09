@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../constants/app_constants.dart';
+import '../theme/app_theme.dart';
 import '../models/message_model.dart';
+import '../screens/chat/media_viewer_screen.dart';
 
 class ChatBubble extends StatelessWidget {
   final MessageModel message;
@@ -64,7 +67,7 @@ class ChatBubble extends StatelessWidget {
                       clipBehavior: Clip.none,
                       children: [
                         _buildBubble(context, isDark),
-                        if (message.reactions != null && message.reactions!.isNotEmpty)
+                        if (message.reactions.isNotEmpty)
                           Positioned(
                             bottom: -10,
                             right: isMe ? null : 4,
@@ -89,10 +92,19 @@ class ChatBubble extends StatelessWidget {
     // Colors for sent vs received
     Color bgColor;
     Color textColor;
+    Gradient? gradient;
 
     if (isMe) {
-      bgColor = isDark ? const Color(0xFF005C4B) : const Color(0xFFDCF8C6);
-      textColor = isDark ? Colors.white : const Color(0xFF111B21);
+      bgColor = AppTheme.primaryColor;
+      textColor = Colors.white;
+      gradient = LinearGradient(
+        colors: [
+          AppTheme.primaryColor,
+          AppTheme.primaryColor.withValues(alpha: 0.85),
+        ],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      );
     } else {
       bgColor = isDark ? const Color(0xFF1F2C34) : Colors.white;
       textColor = isDark ? Colors.white : const Color(0xFF111B21);
@@ -102,11 +114,13 @@ class ChatBubble extends StatelessWidget {
     final isMediaMsg = message.isImage || message.isVideo || message.isDocument;
     if (isMediaMsg && message.mediaUrl != null) {
       bgColor = isDark ? const Color(0xFF1F2C34) : Colors.white;
+      gradient = null;
     }
 
     return Container(
       decoration: BoxDecoration(
         color: bgColor,
+        gradient: gradient,
         borderRadius: BorderRadius.only(
           topLeft: const Radius.circular(16),
           topRight: const Radius.circular(16),
@@ -115,9 +129,9 @@ class ChatBubble extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: 3,
-            offset: const Offset(0, 1),
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 5,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
@@ -134,8 +148,34 @@ class ChatBubble extends StatelessWidget {
       return _buildVideoContent(context, textColor);
     } else if (message.isDocument) {
       return _buildDocumentContent(context, textColor);
+    } else if (message.isAudio) {
+      return _buildAudioContent(context, textColor);
     }
     return _buildTextContent(textColor); // fallback
+  }
+
+  Widget _buildAudioContent(BuildContext context, Color textColor) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.mic_rounded, color: textColor, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Voice Message ${message.audioDuration != null ? '(${message.audioDuration}s)' : ''}',
+                style: TextStyle(color: textColor, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          _buildTimestamp(textColor),
+        ],
+      ),
+    );
   }
 
   Widget _buildTextContent(Color textColor) {
@@ -145,22 +185,33 @@ class ChatBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          SelectableText(
-            message.messageText ?? '',
-            style: TextStyle(
-              color: textColor,
-              fontSize: 15,
-              height: 1.4,
-            ),
-            onSelectionChanged: (selection, cause) {
-              if (cause == SelectionChangedCause.longPress) {
-                // Copy to clipboard
-                final text = message.messageText ?? '';
-                if (text.isNotEmpty) {
-                  Clipboard.setData(ClipboardData(text: text));
-                }
-              }
-            },
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Flexible(
+                child: SelectableText(
+                  message.isDeleted ? 'This message was deleted' : (message.messageText ?? ''),
+                  style: TextStyle(
+                    color: message.isDeleted ? textColor.withValues(alpha: 0.5) : textColor,
+                    fontSize: 15,
+                    height: 1.4,
+                    fontStyle: message.isDeleted ? FontStyle.italic : FontStyle.normal,
+                  ),
+                ),
+              ),
+              if (message.isEdited && !message.isDeleted) ...[
+                const SizedBox(width: 4),
+                Text(
+                  '(edited)',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: textColor.withValues(alpha: 0.4),
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 2),
           _buildTimestamp(textColor),
@@ -182,9 +233,12 @@ class ChatBubble extends StatelessWidget {
             bottomRight: Radius.circular(4),
           ),
           child: GestureDetector(
-            onTap: () => _openUrl(message.mediaUrl ?? ''),
+            onTap: () => _openMedia(context, 'image', message.mediaUrl ?? ''),
             child: CachedNetworkImage(
-              imageUrl: message.mediaUrl ?? '',
+              imageUrl: message.mediaUrl != null && message.mediaFileId != null
+                  ? AppConstants.getFilePreviewUrl(AppConstants.chatMediaBucketId, message.mediaFileId!, width: 500, height: 500)
+                  : (message.mediaUrl ?? ''),
+              httpHeaders: AppConstants.appwriteHeaders,
               width: 240,
               height: 200,
               fit: BoxFit.cover,
@@ -233,7 +287,7 @@ class ChatBubble extends StatelessWidget {
 
   Widget _buildVideoContent(BuildContext context, Color textColor) {
     return GestureDetector(
-      onTap: () => _openUrl(message.mediaUrl ?? ''),
+      onTap: () => _openMedia(context, 'video', message.mediaUrl ?? ''),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -292,7 +346,7 @@ class ChatBubble extends StatelessWidget {
     Color extColor = _getDocColor(ext);
 
     return GestureDetector(
-      onTap: () => _openUrl(message.mediaUrl ?? ''),
+      onTap: () => _openMedia(context, 'document', message.mediaUrl ?? '', title: fileName),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
         child: Column(
@@ -305,7 +359,7 @@ class ChatBubble extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: extColor.withOpacity(0.12),
+                    color: extColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
@@ -370,11 +424,13 @@ class ChatBubble extends StatelessWidget {
         if (isMe) ...[
           const SizedBox(width: 3),
           Icon(
-            message.isRead == true
+            message.isRead
                 ? Icons.done_all_rounded
-                : Icons.done_rounded,
+                : message.isDelivered 
+                    ? Icons.done_all_rounded 
+                    : Icons.done_rounded,
             size: 13,
-            color: message.isRead == true
+            color: message.isRead
                 ? const Color(0xFF53BDEB)
                 : textColor.withValues(alpha: 0.55),
           ),
@@ -384,8 +440,9 @@ class ChatBubble extends StatelessWidget {
   }
 
   Widget _buildReactionsBadge() {
-    final emojis = message.reactions!.values.toSet().take(3).join('');
-    final count = message.reactions!.length;
+    final emojis = message.reactions.keys.take(3).join('');
+    int totalCount = 0;
+    message.reactions.forEach((key, list) => totalCount += list.length);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -394,7 +451,7 @@ class ChatBubble extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.12),
+            color: Colors.black.withValues(alpha: 0.12),
             blurRadius: 4,
             offset: const Offset(0, 1),
           ),
@@ -405,10 +462,10 @@ class ChatBubble extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(emojis, style: const TextStyle(fontSize: 13)),
-          if (count > 1) ...[
+          if (totalCount > 1) ...[
             const SizedBox(width: 2),
             Text(
-              '$count',
+              '$totalCount',
               style: TextStyle(fontSize: 10, color: Colors.grey[600], fontWeight: FontWeight.w600),
             ),
           ],
@@ -464,6 +521,27 @@ class ChatBubble extends StatelessWidget {
     }
   }
 
+  Future<void> _openMedia(BuildContext context, String type, String url, {String? title}) async {
+    if (url.isEmpty) return;
+    
+    if (type == 'image' || type == 'video') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MediaViewerScreen(
+            url: url,
+            type: type,
+            title: title,
+          ),
+        ),
+      );
+    } else {
+      // For documents, we still use external launcher for now, 
+      // but we could also use MediaViewerScreen if we want a fallback UI
+      _openUrl(url);
+    }
+  }
+
   Future<void> _openUrl(String url) async {
     if (url.isEmpty) return;
     try {
@@ -472,7 +550,7 @@ class ChatBubble extends StatelessWidget {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
     } catch (e) {
-      debugPrint('Open URL error: $e');
+
     }
   }
 }

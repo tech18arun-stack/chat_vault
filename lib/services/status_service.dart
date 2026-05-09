@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../constants/app_constants.dart';
 import '../models/status_model.dart';
+import '../core/constants/enums.dart';
 import 'appwrite_service.dart';
 
 /// Status upload result codes
@@ -73,7 +74,6 @@ class StatusService {
     
     final validExtensions = ['jpg', 'jpeg', 'png', 'webp', 'mp4', 'gif', 'mov'];
     if (!validExtensions.contains(extension)) {
-      debugPrint('[StatusService] Invalid file extension: $extension');
       return StatusResult.failure(
         StatusUploadCode.invalidFileType,
         'Unsupported file type: $extension. Allowed: ${validExtensions.join(", ")}',
@@ -81,8 +81,11 @@ class StatusService {
     }
 
     // Check media type
-    if (!['image', 'video'].contains(mediaType.toLowerCase())) {
-      debugPrint('[StatusService] Invalid media type: $mediaType');
+    StatusType? type;
+    if (mediaType.toLowerCase() == 'image') type = StatusType.image;
+    if (mediaType.toLowerCase() == 'video') type = StatusType.video;
+    
+    if (type == null) {
       return StatusResult.failure(
         StatusUploadCode.invalidFileType,
         'Invalid media type: $mediaType. Allowed: image, video',
@@ -93,7 +96,7 @@ class StatusService {
       StatusModel(
         userPhone: '',
         mediaUrl: '',
-        mediaType: mediaType,
+        mediaType: type,
         expiresAt: DateTime.now(),
       ),
     );
@@ -107,31 +110,22 @@ class StatusService {
     String? caption,
   }) async {
     try {
-      debugPrint('========== STATUS UPLOAD START ==========');
-      debugPrint('User Phone: $userPhone');
-      debugPrint('File Path: $filePath');
-      debugPrint('Media Type: $mediaType');
-      debugPrint('Bucket ID: ${AppConstants.statusMediaBucketId}');
 
       // Validate file
       final validationResult = _validateFile(filePath, mediaType);
       if (!validationResult.success) {
-        debugPrint('[StatusService] File validation failed: ${validationResult.code}');
         return validationResult;
       }
 
       final fileId = _uuid.v4();
       final extension = filePath.contains('.') ? filePath.split('.').last : 'jpg';
 
-      debugPrint('File ID: $fileId');
-      debugPrint('Extension: $extension');
 
       final file = InputFile.fromPath(
         path: filePath,
         filename: 'status_$fileId.$extension',
       );
 
-      debugPrint('Uploading file to storage bucket...');
 
       // Upload file to storage - with fallback for SDK parsing issues
       String uploadedFileId;
@@ -142,19 +136,15 @@ class StatusService {
           file: file,
         );
         uploadedFileId = result.$id;
-        debugPrint('File uploaded successfully. File ID: $uploadedFileId');
       } catch (e) {
         // Check if it's the SDK parsing bug - file was uploaded but response parsing failed
         if (e.toString().contains("type 'Null' is not a subtype of type 'bool'")) {
-          debugPrint('SDK parsing error detected - file uploaded successfully, using pre-generated ID');
-          debugPrint('Using pre-generated file ID: $fileId');
           uploadedFileId = fileId;
           
           // Wait for upload to complete on server
           await Future.delayed(const Duration(milliseconds: 500));
         } else {
           // Handle other errors
-          debugPrint('STORAGE ERROR: $e');
           
           if (e.toString().contains('unable to open file')) {
             return StatusResult.failure(
@@ -165,8 +155,6 @@ class StatusService {
           
           // Check for AppwriteException details
           if (e is AppwriteException) {
-            debugPrint('Appwrite Error: ${e.message} (Code: ${e.code})');
-            debugPrint('Response: ${e.response}');
             
             StatusUploadCode errorCode;
             if (e.code == 401 || e.message?.toLowerCase().contains('permission') == true) {
@@ -195,28 +183,23 @@ class StatusService {
         uploadedFileId,
       );
 
-      debugPrint('Generated Media URL: $mediaUrl');
-
       // Create status document
       final statusId = _uuid.v4();
       final now = DateTime.now();
       final expiresAt = now.add(const Duration(hours: 24));
 
-      debugPrint('Status ID: $statusId');
-      debugPrint('Expires At: ${expiresAt.toIso8601String()}');
 
       final status = StatusModel(
         statusId: statusId,
         userPhone: userPhone,
         mediaUrl: mediaUrl,
-        mediaType: mediaType,
+        mediaType: mediaType.toLowerCase() == 'video' ? StatusType.video : StatusType.image,
         caption: caption,
         expiresAt: expiresAt,
         createdAt: now,
       );
 
       final statusData = status.toMap();
-      debugPrint('Status Document Data: $statusData');
 
       // Save to database
       try {
@@ -226,12 +209,9 @@ class StatusService {
           documentId: statusId,
           data: statusData,
         );
-        debugPrint('✓ Status document created successfully!');
-        debugPrint('========== STATUS UPLOAD COMPLETE ==========');
         return StatusResult.success(status);
       } on AppwriteException catch (e) {
-        debugPrint('DATABASE ERROR: ${e.message} (Code: ${e.code})');
-        debugPrint('Response: ${e.response}');
+
 
         // Try to delete the uploaded file if database insert fails
         try {
@@ -239,9 +219,9 @@ class StatusService {
             bucketId: AppConstants.statusMediaBucketId,
             fileId: uploadedFileId,
           );
-          debugPrint('Cleaned up uploaded file due to database error');
+
         } catch (deleteError) {
-          debugPrint('Failed to cleanup uploaded file: $deleteError');
+
         }
 
         return StatusResult.failure(
@@ -249,7 +229,6 @@ class StatusService {
           e.message ?? 'Failed to save status',
         );
       } catch (e) {
-        debugPrint('DATABASE ERROR (generic): $e');
         
         // Try to delete the uploaded file if database insert fails
         try {
@@ -265,8 +244,6 @@ class StatusService {
         );
       }
     } on AppwriteException catch (e) {
-      debugPrint('UPLOAD FAILED - Appwrite Exception: ${e.message} (Code: ${e.code})');
-      debugPrint('Response: ${e.response}');
       
       StatusUploadCode errorCode = e.code == 401 
           ? StatusUploadCode.permissionDenied 
@@ -274,7 +251,6 @@ class StatusService {
       
       return StatusResult.failure(errorCode, e.message);
     } catch (e) {
-      debugPrint('UPLOAD FAILED - Error: $e');
       return StatusResult.failure(
         StatusUploadCode.unknownError,
         'Upload failed: $e',
@@ -288,13 +264,10 @@ class StatusService {
     required String text,
   }) async {
     try {
-      debugPrint('========== TEXT STATUS UPLOAD START ==========');
-      debugPrint('User Phone: $userPhone');
-      debugPrint('Text: $text');
 
       // Validate text is not empty
       if (text.trim().isEmpty) {
-        debugPrint('[StatusService] Empty text status rejected');
+
         return StatusResult.failure(
           StatusUploadCode.invalidFileType,
           'Status text cannot be empty',
@@ -309,13 +282,12 @@ class StatusService {
         statusId: statusId,
         userPhone: userPhone,
         mediaUrl: '', // No media for text status
-        mediaType: 'text',
+        mediaType: StatusType.text,
         caption: text,
         expiresAt: expiresAt,
         createdAt: now,
       );
 
-      debugPrint('Status Data: ${status.toMap()}');
 
       try {
         await _databases.createDocument(
@@ -324,19 +296,16 @@ class StatusService {
           documentId: statusId,
           data: status.toMap(),
         );
-        debugPrint('✓ Text status created successfully!');
-        debugPrint('========== TEXT STATUS UPLOAD COMPLETE ==========');
         return StatusResult.success(status);
       } on AppwriteException catch (e) {
-        debugPrint('DATABASE ERROR: ${e.message} (Code: ${e.code})');
-        debugPrint('Response: ${e.response}');
+
+
         return StatusResult.failure(
           StatusUploadCode.databaseError,
           e.message ?? 'Failed to save text status',
         );
       }
     } catch (e) {
-      debugPrint('TEXT STATUS UPLOAD FAILED - Error: $e');
       return StatusResult.failure(
         StatusUploadCode.unknownError,
         'Text status upload failed: $e',
@@ -348,7 +317,6 @@ class StatusService {
   Future<List<StatusModel>> getActiveStatuses() async {
     try {
       final now = DateTime.now();
-      debugPrint('Fetching active statuses. Current time: ${now.toIso8601String()}');
 
       final result = await _databases.listDocuments(
         databaseId: AppConstants.databaseId,
@@ -361,21 +329,17 @@ class StatusService {
         ],
       );
 
-      debugPrint('Found ${result.documents.length} active statuses');
 
       final statuses = result.documents
           .map((doc) {
-            debugPrint('Status doc: ${doc.data}');
             return StatusModel.fromMap(doc.data);
           })
           .toList();
 
       return statuses;
     } on AppwriteException catch (e) {
-      debugPrint('Get active statuses Appwrite Error: ${e.message} (Code: ${e.code})');
       return [];
     } catch (e) {
-      debugPrint('Get active statuses error: $e');
       return [];
     }
   }
@@ -397,7 +361,6 @@ class StatusService {
           .map((doc) => StatusModel.fromMap(doc.data))
           .toList();
     } catch (e) {
-      debugPrint('Get archived statuses error: $e');
       return [];
     }
   }
@@ -412,7 +375,32 @@ class StatusService {
         data: {'is_archived': true},
       );
     } catch (e) {
-      debugPrint('Archive status error: $e');
+    }
+  }
+
+  /// Mark status as viewed by a user
+  Future<void> markStatusAsViewed(String statusId, String userPhone) async {
+    try {
+      final doc = await _databases.getDocument(
+        databaseId: AppConstants.databaseId,
+        collectionId: AppConstants.statusesCollectionId,
+        documentId: statusId,
+      );
+
+      final viewedUsers = List<String>.from(doc.data['viewed_users'] ?? []);
+      if (!viewedUsers.contains(userPhone)) {
+        viewedUsers.add(userPhone);
+        await _databases.updateDocument(
+          databaseId: AppConstants.databaseId,
+          collectionId: AppConstants.statusesCollectionId,
+          documentId: statusId,
+          data: {
+            'viewed_users': viewedUsers,
+            'view_count': viewedUsers.length,
+          },
+        );
+      }
+    } catch (e) {
     }
   }
 
@@ -442,11 +430,9 @@ class StatusService {
             );
           }
         } catch (e) {
-          debugPrint('Failed to delete file: $e');
         }
       }
     } catch (e) {
-      debugPrint('Delete status error: $e');
       rethrow;
     }
   }

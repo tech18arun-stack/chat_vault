@@ -10,8 +10,11 @@ import '../../models/media_file_model.dart';
 import '../../models/chat_model.dart';
 import '../../theme/app_theme.dart';
 import '../../services/chat_service.dart';
+import '../../constants/app_constants.dart';
+import '../../core/constants/enums.dart';
 import 'status_archive_screen.dart';
 import '../chat/conversation_screen.dart';
+import '../chat/media_viewer_screen.dart';
 
 class FileManagerScreen extends StatefulWidget {
   const FileManagerScreen({super.key});
@@ -39,8 +42,9 @@ class _FileManagerScreenState extends State<FileManagerScreen>
         final phone = authProvider.userProfile!.phoneNumber;
         context.read<ChatProvider>().loadMediaFiles(phone);
         context.read<ChatProvider>().loadChats(phone).then((_) {
-          // Load all messages after chats are loaded (for links tab)
-          context.read<ChatProvider>().loadAllMessages(phone);
+          if (mounted) {
+            context.read<ChatProvider>().loadAllMessages(phone);
+          }
         });
       }
     });
@@ -173,9 +177,9 @@ class _FileManagerScreenState extends State<FileManagerScreen>
   // View media grouped by type (Images, Videos, Docs)
   Widget _buildMediaByType(ChatProvider chatProvider, bool isDark) {
     final mediaFiles = chatProvider.mediaFiles;
-    final images = mediaFiles.where((f) => f.fileType == 'image').toList();
-    final videos = mediaFiles.where((f) => f.fileType == 'video').toList();
-    final docs = mediaFiles.where((f) => f.fileType == 'document').toList();
+    final images = mediaFiles.where((f) => f.isImage).toList();
+    final videos = mediaFiles.where((f) => f.isVideo).toList();
+    final docs = mediaFiles.where((f) => f.isDocument).toList();
 
     return DefaultTabController(
       length: 3,
@@ -210,7 +214,6 @@ class _FileManagerScreenState extends State<FileManagerScreen>
 
   // View media grouped by conversation
   Widget _buildMediaByConversation(ChatProvider chatProvider, bool isDark) {
-    final mediaFiles = chatProvider.mediaFiles;
     final chats = chatProvider.chats;
     final authProvider = context.watch<AuthProvider>();
     final userPhone = authProvider.userProfile?.phoneNumber ?? '';
@@ -284,9 +287,9 @@ class _FileManagerScreenState extends State<FileManagerScreen>
       );
     }
 
-    final images = chatMedia.where((m) => m.fileType == 'image').toList();
-    final videos = chatMedia.where((m) => m.fileType == 'video').toList();
-    final docs = chatMedia.where((m) => m.fileType == 'document').toList();
+    final images = chatMedia.where((m) => m.isImage).toList();
+    final videos = chatMedia.where((m) => m.isVideo).toList();
+    final docs = chatMedia.where((m) => m.isDocument).toList();
 
     // If no media, show a simple card
     if (chatMedia.isEmpty) {
@@ -297,7 +300,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
           contentPadding: const EdgeInsets.all(16),
           leading: CircleAvatar(
             radius: 22,
-            backgroundColor: AppTheme.primaryColor.withOpacity(0.15),
+            backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.15),
             child: Text(
               otherPhone.isNotEmpty ? otherPhone[0].toUpperCase() : '?',
               style: const TextStyle(
@@ -337,7 +340,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
             contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             leading: CircleAvatar(
               radius: 22,
-              backgroundColor: AppTheme.primaryColor.withOpacity(0.15),
+              backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.15),
               child: Text(
                 otherPhone.isNotEmpty ? otherPhone[0].toUpperCase() : '?',
                 style: const TextStyle(
@@ -386,7 +389,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
                 itemBuilder: (context, index) {
                   final image = images[index];
                   return GestureDetector(
-                    onTap: () => _openUrl(image.fileUrl),
+                    onTap: () => _openMedia(context, 'image', image.fileUrl),
                     child: Container(
                       width: 100,
                       margin: const EdgeInsets.only(right: 8),
@@ -398,6 +401,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
                         borderRadius: BorderRadius.circular(12),
                         child: CachedNetworkImage(
                           imageUrl: image.fileUrl,
+                          httpHeaders: AppConstants.appwriteHeaders,
                           fit: BoxFit.cover,
                           placeholder: (context, url) => Container(
                             color: Colors.grey[200],
@@ -439,7 +443,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
                 itemBuilder: (context, index) {
                   final video = videos[index];
                   return GestureDetector(
-                    onTap: () => _openUrl(video.fileUrl),
+                    onTap: () => _openMedia(context, 'video', video.fileUrl),
                     child: Container(
                       width: 100,
                       margin: const EdgeInsets.only(right: 8),
@@ -528,7 +532,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: extColor.withOpacity(0.12),
+          color: extColor.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Icon(
@@ -557,7 +561,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
       trailing: IconButton(
         icon: const Icon(Icons.open_in_new, size: 20),
         color: Colors.grey[600],
-        onPressed: () => _openUrl(doc.fileUrl),
+        onPressed: () => _openMedia(context, 'document', doc.fileUrl, title: fileName),
       ),
     );
   }
@@ -581,7 +585,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
         return ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: InkWell(
-            onTap: () => _openUrl(image.fileUrl),
+            onTap: () => _openMedia(context, 'image', image.fileUrl),
             onLongPress: () {
               Share.share('Check out this photo: ${image.fileUrl}');
             },
@@ -590,6 +594,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
               children: [
                 CachedNetworkImage(
                   imageUrl: image.fileUrl,
+                  httpHeaders: AppConstants.appwriteHeaders,
                   fit: BoxFit.cover,
                   placeholder: (context, url) => Container(color: Colors.grey[200]),
                   errorWidget: (context, url, error) => const Icon(Icons.error),
@@ -637,7 +642,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
             leading: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.1),
+                color: Colors.blue.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(Icons.play_circle_fill, color: Colors.blue, size: 28),
@@ -649,7 +654,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(_formatDate(video.uploadedAt ?? DateTime.now())),
-            onTap: () => _openUrl(video.fileUrl),
+            onTap: () => _openMedia(context, 'video', video.fileUrl),
             trailing: IconButton(
               icon: const Icon(Icons.share_rounded, color: Colors.grey),
               onPressed: () => Share.share('Check out this video: ${video.fileUrl}'),
@@ -687,7 +692,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
             leading: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: extColor.withOpacity(0.12),
+                color: extColor.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
@@ -703,10 +708,10 @@ class _FileManagerScreenState extends State<FileManagerScreen>
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
-              '${ext} • ${_formatDate(doc.uploadedAt ?? DateTime.now())}',
+              '$ext • ${_formatDate(doc.uploadedAt ?? DateTime.now())}',
               style: GoogleFonts.inter(fontSize: 11, color: Colors.grey[600]),
             ),
-            onTap: () => _openUrl(doc.fileUrl),
+            onTap: () => _openMedia(context, 'document', doc.fileUrl, title: fileName),
             trailing: IconButton(
               icon: const Icon(Icons.share_rounded, color: Colors.grey),
               onPressed: () => Share.share('Here is a document: ${doc.fileUrl}'),
@@ -742,7 +747,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
             leading: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.indigo.withOpacity(0.1),
+                color: Colors.indigo.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(Icons.link, color: Colors.indigo, size: 24),
@@ -766,6 +771,25 @@ class _FileManagerScreenState extends State<FileManagerScreen>
         );
       },
     );
+  }
+
+  Future<void> _openMedia(BuildContext context, String type, String url, {String? title}) async {
+    if (url.isEmpty) return;
+    
+    if (type == 'image' || type == 'video') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MediaViewerScreen(
+            url: url,
+            type: type,
+            title: title,
+          ),
+        ),
+      );
+    } else {
+      _openUrl(url);
+    }
   }
 
   Future<void> _openUrl(String url) async {
@@ -914,17 +938,18 @@ class _FileManagerScreenState extends State<FileManagerScreen>
   }
 
   Widget _buildMediaGridItem(MediaFileModel media) {
-    if (media.fileType == 'image') {
+    if (media.isImage) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: CachedNetworkImage(
           imageUrl: media.fileUrl,
+          httpHeaders: AppConstants.appwriteHeaders,
           fit: BoxFit.cover,
           placeholder: (context, url) => Container(color: Colors.grey[200]),
           errorWidget: (context, url, error) => const Icon(Icons.error),
         ),
       );
-    } else if (media.fileType == 'video') {
+    } else if (media.isVideo) {
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -942,7 +967,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
 
       return Container(
         decoration: BoxDecoration(
-          color: extColor.withOpacity(0.12),
+          color: extColor.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Center(
@@ -971,9 +996,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
       context,
       MaterialPageRoute(
         builder: (_) => ConversationScreen(
-          chatId: chat.chatId,
-          otherPhone: otherPhone,
-          otherName: otherPhone,
+          chat: chat,
         ),
       ),
     );
@@ -991,7 +1014,7 @@ class _FileManagerScreenState extends State<FileManagerScreen>
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
+                  color: Colors.black.withValues(alpha: 0.05),
                   blurRadius: 20,
                   offset: const Offset(0, 10),
                 ),

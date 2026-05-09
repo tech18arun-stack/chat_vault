@@ -1,10 +1,10 @@
 class AppConstants {
   // Appwrite Configuration
-  static const String appwriteEndpoint = 'https://api.edizo.in/v1';
-  static const String appwriteProjectId = '69adba93001355436a98';
+  static const String appwriteEndpoint = 'https://api.websitescorp.com/v1';
+  static const String appwriteProjectId = '69fd9533001a28024546';
 
   // Database IDs
-  static const String databaseId = '69adbd180031dc68f832';
+  static const String databaseId = '69fd95aa000e8d49ce20';
 
   // Collection IDs
   static const String usersCollectionId = 'users';
@@ -16,7 +16,7 @@ class AppConstants {
   // Storage Bucket IDs
   static const String profileImagesBucketId = 'profile_images';
   static const String chatMediaBucketId = 'chat_media';
-  static const String documentsBucketId = 'documents';
+  static const String documentsBucketId = 'chat_media';
   static const String statusMediaBucketId = 'status_media';
 
   // App Info
@@ -37,4 +37,9 @@ class AppConstants {
   }) {
     return '$appwriteEndpoint/storage/buckets/$bucketId/files/$fileId/preview?project=$appwriteProjectId&width=$width&height=$height';
   }
+
+  /// Headers required for Appwrite storage requests
+  static Map<String, String> get appwriteHeaders => {
+    'X-Appwrite-Project': appwriteProjectId,
+  };
 }

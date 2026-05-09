@@ -6,6 +6,7 @@ import '../constants/app_constants.dart';
 import '../models/chat_model.dart';
 import '../models/message_model.dart';
 import '../models/media_file_model.dart';
+import '../core/constants/enums.dart';
 import 'appwrite_service.dart';
 
 class ChatService {
@@ -40,13 +41,15 @@ class ChatService {
       return ChatModel.fromMap(result.data);
     } on AppwriteException catch (e) {
       if (e.code == 404) return null;
-      debugPrint('Get chat Appwrite Error: ${e.message}');
+
       return null;
     } catch (e) {
-      debugPrint('Get chat error: $e');
+
       return null;
     }
   }
+
+  // Get or create chat between two users
 
   // Get or create chat between two users
   Future<ChatModel?> getOrCreateChat({
@@ -71,6 +74,7 @@ class ChatService {
         chatId: chatId,
         participants: [userPhone, otherPhone],
         createdAt: DateTime.now(),
+        isGroup: false,
       );
 
       await _databases.createDocument(
@@ -82,10 +86,10 @@ class ChatService {
 
       return newChat;
     } on AppwriteException catch (e) {
-      debugPrint('Get or create chat Appwrite Error: ${e.message} (Code: ${e.code})');
+
       return null;
     } catch (e) {
-      debugPrint('Get or create chat error: $e');
+
       return null;
     }
   }
@@ -96,6 +100,7 @@ class ChatService {
     required String senderPhone,
     required String receiverPhone,
     required String message,
+    bool isEncrypted = false,
   }) async {
     try {
       final messageId = _uuid.v4();
@@ -106,10 +111,11 @@ class ChatService {
         chatId: chatId,
         senderPhone: senderPhone,
         receiverPhone: receiverPhone,
-        messageType: 'text',
+        messageType: MessageType.text,
         messageText: message,
         timestamp: timestamp,
-        isRead: false,
+        status: MessageStatus.sent,
+        isEncrypted: isEncrypted,
       );
 
       await _databases.createDocument(
@@ -127,10 +133,10 @@ class ChatService {
 
       return {'success': true, 'message': messageData};
     } on AppwriteException catch (e) {
-      debugPrint('Send text Appwrite Error: ${e.message} (Code: ${e.code})');
+
       return {'success': false, 'error': e.message ?? 'Failed to send message'};
     } catch (e) {
-      debugPrint('Send text error: $e');
+
       return {'success': false, 'error': e.toString()};
     }
   }
@@ -160,7 +166,7 @@ class ChatService {
         rethrow;
       } catch (e) {
         if (e.toString().contains("type 'Null' is not a subtype of type 'bool'")) {
-          debugPrint('Ignored internal SDK bool parsing bug on createFile');
+
         } else {
           rethrow;
         }
@@ -179,12 +185,12 @@ class ChatService {
         chatId: chatId,
         senderPhone: senderPhone,
         receiverPhone: receiverPhone,
-        messageType: 'image',
+        messageType: MessageType.image,
         messageText: 'Photo',
         mediaUrl: imageUrl,
         mediaFileId: fileId,
         timestamp: timestamp,
-        isRead: false,
+        status: MessageStatus.sent,
       );
 
       try {
@@ -198,7 +204,7 @@ class ChatService {
         rethrow;
       } catch (e) {
         if (e.toString().contains("type 'Null' is not a subtype of type 'bool'")) {
-          debugPrint('Ignored internal SDK bool parsing bug on createDocument');
+
         } else {
           rethrow;
         }
@@ -209,10 +215,10 @@ class ChatService {
 
       return {'success': true, 'message': messageData, 'mediaUrl': imageUrl};
     } on AppwriteException catch (e) {
-      debugPrint('Send image Appwrite Error: ${e.message} (Code: ${e.code})');
+
       return {'success': false, 'error': e.message ?? 'Failed to send image'};
     } catch (e) {
-      debugPrint('Send image error: $e');
+
       return {'success': false, 'error': e.toString()};
     }
   }
@@ -243,7 +249,7 @@ class ChatService {
         rethrow;
       } catch (e) {
         if (e.toString().contains("type 'Null' is not a subtype of type 'bool'")) {
-          debugPrint('Ignored internal SDK bool parsing bug on createFile for Video');
+
         } else {
           rethrow;
         }
@@ -262,12 +268,12 @@ class ChatService {
         chatId: chatId,
         senderPhone: senderPhone,
         receiverPhone: receiverPhone,
-        messageType: 'video',
+        messageType: MessageType.video,
         messageText: 'Video',
         mediaUrl: videoUrl,
         mediaFileId: fileId,
         timestamp: timestamp,
-        isRead: false,
+        status: MessageStatus.sent,
       );
 
       await _databases.createDocument(
@@ -282,10 +288,10 @@ class ChatService {
 
       return {'success': true, 'message': messageData, 'mediaUrl': videoUrl};
     } on AppwriteException catch (e) {
-      debugPrint('Send video Appwrite Error: ${e.message} (Code: ${e.code})');
+
       return {'success': false, 'error': e.message ?? 'Failed to send video'};
     } catch (e) {
-      debugPrint('Send video error: $e');
+
       return {'success': false, 'error': e.toString()};
     }
   }
@@ -313,7 +319,7 @@ class ChatService {
         rethrow;
       } catch (e) {
         if (e.toString().contains("type 'Null' is not a subtype of type 'bool'")) {
-          debugPrint('Ignored internal SDK bool parsing bug on createFile for Document');
+
         } else {
           rethrow;
         }
@@ -332,12 +338,12 @@ class ChatService {
         chatId: chatId,
         senderPhone: senderPhone,
         receiverPhone: receiverPhone,
-        messageType: 'document',
+        messageType: MessageType.document,
         messageText: fileName,
         mediaUrl: documentUrl,
         mediaFileId: fileId,
         timestamp: timestamp,
-        isRead: false,
+        status: MessageStatus.sent,
       );
 
       await _databases.createDocument(
@@ -352,10 +358,10 @@ class ChatService {
 
       return {'success': true, 'message': messageData, 'mediaUrl': documentUrl};
     } on AppwriteException catch (e) {
-      debugPrint('Send document Appwrite Error: ${e.message} (Code: ${e.code})');
+
       return {'success': false, 'error': e.message ?? 'Failed to send document'};
     } catch (e) {
-      debugPrint('Send document error: $e');
+
       return {'success': false, 'error': e.toString()};
     }
   }
@@ -379,7 +385,7 @@ class ChatService {
           },
         );
       } catch (e) {
-        debugPrint('Update last message error: $e');
+
       }
     });
   }
@@ -393,10 +399,15 @@ class ChatService {
     String? fileName,
   }) {
     final mediaId = _uuid.v4();
+    MessageType type = MessageType.document;
+    if (fileType == 'image') type = MessageType.image;
+    if (fileType == 'video') type = MessageType.video;
+    if (fileType == 'audio') type = MessageType.audio;
+
     final mediaFile = MediaFileModel(
       mediaId: mediaId,
       userPhone: userPhone,
-      fileType: fileType,
+      fileType: type,
       fileUrl: fileUrl,
       fileName: fileName,
       chatId: chatId,
@@ -412,22 +423,23 @@ class ChatService {
           data: mediaFile.toCreateMap(),
         );
       } catch (e) {
-        debugPrint('Record media file error: $e');
+
       }
     });
   }
 
   // Get messages for a chat
-  Future<List<MessageModel>> getMessages(String chatId) async {
+  Future<List<MessageModel>> getMessages(String chatId, {int offset = 0, int limit = 20}) async {
     try {
-      debugPrint('Fetching messages for chatId: $chatId');
+
       final result = await _databases.listDocuments(
         databaseId: AppConstants.databaseId,
         collectionId: AppConstants.messagesCollectionId,
         queries: [
           Query.equal('chat_id', chatId),
           Query.orderDesc('timestamp'),
-          Query.limit(100),
+          Query.limit(limit),
+          Query.offset(offset),
         ],
       );
 
@@ -435,13 +447,12 @@ class ChatService {
           .map((doc) => MessageModel.fromMap(doc.data))
           .toList();
 
-      debugPrint('Loaded ${messages.length} messages');
       return messages;
     } on AppwriteException catch (e) {
-      debugPrint('Get messages Appwrite Error: ${e.message} (Code: ${e.code})');
+
       return [];
     } catch (e) {
-      debugPrint('Get messages error: $e');
+
       return [];
     }
   }
@@ -464,10 +475,10 @@ class ChatService {
           .map((doc) => ChatModel.fromMap(doc.data))
           .toList();
     } on AppwriteException catch (e) {
-      debugPrint('Get user chats Appwrite Error: ${e.message} (Code: ${e.code})');
+
       return [];
     } catch (e) {
-      debugPrint('Get user chats error: $e');
+
       return [];
     }
   }
@@ -489,10 +500,10 @@ class ChatService {
           .map((doc) => MediaFileModel.fromMap(doc.data))
           .toList();
     } on AppwriteException catch (e) {
-      debugPrint('Get media files Appwrite Error: ${e.message} (Code: ${e.code})');
+
       return [];
     } catch (e) {
-      debugPrint('Get media files error: $e');
+
       return [];
     }
   }
@@ -530,7 +541,7 @@ class ChatService {
 
           allMediaMessages.addAll(messages);
         } catch (e) {
-          debugPrint('Error fetching media for chat $chatId: $e');
+
         }
       }
 
@@ -543,23 +554,25 @@ class ChatService {
 
       return allMediaMessages;
     } on AppwriteException catch (e) {
-      debugPrint('Get media messages Appwrite Error: ${e.message} (Code: ${e.code})');
+
       return [];
     } catch (e) {
-      debugPrint('Get media messages error: $e');
+
       return [];
     }
   }
 
   // Convert message to MediaFileModel for unified display
   MediaFileModel _messageToMediaFile(MessageModel message) {
-    String fileType = 'document';
-    if (message.isImage) fileType = 'image';
-    else if (message.isVideo) fileType = 'video';
-    else if (message.isDocument) fileType = 'document';
+    MessageType fileType = MessageType.document;
+    if (message.isImage) {
+      fileType = MessageType.image;
+    } else if (message.isVideo) fileType = MessageType.video;
+    else if (message.isDocument) fileType = MessageType.document;
+    else if (message.isAudio) fileType = MessageType.audio;
 
     return MediaFileModel(
-      mediaId: message.messageId,
+      mediaId: message.messageId ?? '',
       userPhone: message.senderPhone,
       fileType: fileType,
       fileUrl: message.mediaUrl ?? '',
@@ -606,7 +619,7 @@ class ChatService {
 
       return sortedMedia;
     } catch (e) {
-      debugPrint('Get all media files error: $e');
+
       return [];
     }
   }
@@ -635,10 +648,10 @@ class ChatService {
           .cast<MediaFileModel>()
           .toList();
     } on AppwriteException catch (e) {
-      debugPrint('Get media files for chat Appwrite Error: ${e.message} (Code: ${e.code})');
+
       return [];
     } catch (e) {
-      debugPrint('Get media files for chat error: $e');
+
       return [];
     }
   }
@@ -664,10 +677,10 @@ class ChatService {
         databaseId: AppConstants.databaseId,
         collectionId: AppConstants.messagesCollectionId,
         documentId: messageId,
-        data: {'is_read': true},
+        data: {'status': MessageStatus.read.name, 'is_read': true},
       );
     } catch (e) {
-      debugPrint('Mark as read error: $e');
+
     }
   }
 
@@ -681,7 +694,7 @@ class ChatService {
       );
       return true;
     } catch (e) {
-      debugPrint('Delete message error: $e');
+
       return false;
     }
   }
@@ -699,21 +712,42 @@ class ChatService {
         documentId: messageId,
       );
 
-      Map<String, dynamic> reactions = {};
+      // New format: Map<String, List<String>> where key is emoji, value is list of users
+      Map<String, List<String>> reactions = {};
       final rawReactions = messageDoc.data['reactions'];
-      if (rawReactions is String && rawReactions.isNotEmpty) {
+      if (rawReactions != null) {
         try {
-          reactions = Map<String, dynamic>.from(jsonDecode(rawReactions));
+          final dynamic decoded = rawReactions is String 
+              ? jsonDecode(rawReactions) 
+              : rawReactions;
+          if (decoded is Map) {
+            decoded.forEach((key, value) {
+              if (value is List) {
+                reactions[key.toString()] = List<String>.from(value);
+              } else if (value is String) {
+                // Compatibility: convert old String format to List
+                reactions[key.toString()] = [value];
+              }
+            });
+          }
         } catch (_) {}
-      } else if (rawReactions is Map) {
-        reactions = Map<String, dynamic>.from(rawReactions);
       }
 
-      if (emoji == null) {
-        reactions.remove(userPhone);
-      } else {
-        reactions[userPhone] = emoji;
+      // Remove user from all reaction lists first
+      reactions.forEach((key, list) => list.remove(userPhone));
+      
+      // Add user to the new emoji list if not null
+      if (emoji != null) {
+        if (!reactions.containsKey(emoji)) {
+          reactions[emoji] = [];
+        }
+        if (!reactions[emoji]!.contains(userPhone)) {
+          reactions[emoji]!.add(userPhone);
+        }
       }
+
+      // Remove empty reaction lists
+      reactions.removeWhere((key, list) => list.isEmpty);
 
       await _databases.updateDocument(
         databaseId: AppConstants.databaseId,
@@ -722,7 +756,7 @@ class ChatService {
         data: {'reactions': jsonEncode(reactions)},
       );
     } catch (e) {
-      debugPrint('Update reaction error: $e');
+
     }
   }
 
@@ -748,7 +782,7 @@ class ChatService {
         );
       }
     } catch (e) {
-      debugPrint('Update presence error: $e');
+
     }
   }
 
@@ -786,10 +820,10 @@ class ChatService {
     } on AppwriteException catch (e) {
       // Silently ignore — don't crash the app for typing indicator failures
       if (e.code != 404) {
-        debugPrint('Set typing status error: ${e.message}');
+
       }
     } catch (e) {
-      debugPrint('Set typing status error: $e');
+
     }
   }
 }

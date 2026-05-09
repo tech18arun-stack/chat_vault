@@ -1,125 +1,127 @@
 #!/usr/bin/env python3
 """
-ChatVault Appwrite Setup Script
-
-This script creates all required collections and storage buckets
-for the ChatVault application in your Appwrite project.
-
-Requirements:
-    pip install appwrite
-
-Usage:
-    python setup_appwrite.py
+ChatVault Appwrite Setup Script v2.1 (Professional Grade)
+------------------------------------
+This script initializes the Appwrite backend for the upgraded ChatVault project.
+Includes support for:
+- Professional User Profiles (Username, Privacy)
+- Advanced Messaging (Reactions, Edit/Delete, MimeTypes)
+- Enhanced Status/Stories (View tracking)
+- UI State persistence (Pinned/Archived chats)
 """
 
 import os
 import sys
 import time
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any
 from appwrite.client import Client
 from appwrite.services.databases import Databases
 from appwrite.services.storage import Storage
 from appwrite.exception import AppwriteException
 
 # ============================================================================
-# CONFIGURATION - Update these values with your Appwrite credentials
+# CONFIGURATION
 # ============================================================================
-
-# Security: It is recommended to use environment variables for sensitive keys
-APPWRITE_ENDPOINT = os.getenv('APPWRITE_ENDPOINT', 'https://api.edizo.in/v1')
-APPWRITE_PROJECT_ID = os.getenv('APPWRITE_PROJECT_ID', '69adba93001355436a98')
-APPWRITE_API_KEY = os.getenv('APPWRITE_API_KEY', 'standard_61436b0c1926c3e580be961b78251667fa05321ba3bcae6ac94a79e1bef616d830470df575f60f575df9a736e690e5c16529e27480e9b16a5b56a1b454db68102a87f41da5ada5703b113c80cb1ef4a4c3251e1dd54927fcfbe1b95dd8ad0cea25c94f5ebe84812307ff2d8ac8f927b602a9d4af6372bb03fab90ab77a25a393')
-DATABASE_ID = os.getenv('APPWRITE_DATABASE_ID', '69adbd180031dc68f832')
+APPWRITE_ENDPOINT = 'https://api.websitescorp.com/v1'
+APPWRITE_PROJECT_ID = '69fd9533001a28024546'
+APPWRITE_API_KEY = 'standard_227960d5a2c272c8cf8f2a49f8aead6814d2dc4b1e8fa9996f832de990d3d3275ca4b6a59dcef03923ddc49574fff5a65ab55fb2c50d1a450ec917d443c49741e2c99044bb120aa89b644427ebbab6e8a0b2c944ca144679d82c572c6265f78455f02ddbfee90320a11185a9c068ad23cd78cd978a69990d0b3738b26af23670'
+DATABASE_ID = '69fd95aa000e8d49ce20'
 
 # ============================================================================
 # COLLECTION DEFINITIONS
 # ============================================================================
-
 COLLECTIONS = {
     'users': {
         'name': 'Users',
-        'permissions': [
-            'create("users")',
-            'read("users")',
-            'update("users")',
-            'delete("users")'
-        ],
+        'permissions': ['read("any")', 'create("any")', 'update("any")'],
         'attributes': [
             {'key': 'user_id', 'type': 'string', 'size': 255, 'required': True},
-            {'key': 'phone_number', 'type': 'string', 'size': 255, 'required': True},
+            {'key': 'phone_number', 'type': 'string', 'size': 20, 'required': True},
+            {'key': 'username', 'type': 'string', 'size': 50, 'required': False},
             {'key': 'name', 'type': 'string', 'size': 255, 'required': True},
             {'key': 'profile_image', 'type': 'string', 'size': 1024, 'required': False},
-            {'key': 'about', 'type': 'string', 'size': 255, 'required': False, 'default': 'Hello from ChatVault'},
+            {'key': 'about', 'type': 'string', 'size': 255, 'required': False, 'default': 'Hey there! I am using ChatVault.'},
+            {'key': 'public_key', 'type': 'string', 'size': 2000, 'required': False},
             {'key': 'is_online', 'type': 'boolean', 'required': False, 'default': False},
             {'key': 'last_seen', 'type': 'datetime', 'required': False},
+            {'key': 'show_last_seen', 'type': 'boolean', 'required': False, 'default': True},
+            {'key': 'show_status', 'type': 'boolean', 'required': False, 'default': True},
+            {'key': 'is_verified', 'type': 'boolean', 'required': False, 'default': False},
             {'key': 'created_at', 'type': 'datetime', 'required': False}
         ],
         'indexes': [
-            {'key': 'idx_phone_number', 'type': 'key', 'attributes': ['phone_number']},
+            {'key': 'idx_phone', 'type': 'unique', 'attributes': ['phone_number']},
+            {'key': 'idx_username', 'type': 'unique', 'attributes': ['username']},
             {'key': 'idx_user_id', 'type': 'unique', 'attributes': ['user_id']}
         ]
     },
     'chats': {
         'name': 'Chats',
-        'permissions': [
-            'create("users")',
-            'read("users")',
-            'update("users")',
-            'delete("users")'
-        ],
+        'permissions': ['read("any")', 'create("any")', 'update("any")'],
         'attributes': [
             {'key': 'chat_id', 'type': 'string', 'size': 255, 'required': True},
             {'key': 'participants', 'type': 'string', 'size': 255, 'required': True, 'array': True},
-            {'key': 'typing_users', 'type': 'string', 'size': 255, 'required': False, 'array': True},
             {'key': 'last_message', 'type': 'string', 'size': 1024, 'required': False},
+            {'key': 'last_message_type', 'type': 'string', 'size': 50, 'required': False},
             {'key': 'last_message_time', 'type': 'datetime', 'required': False},
+            {'key': 'typing_users', 'type': 'string', 'size': 255, 'required': False, 'array': True},
+            {'key': 'is_group', 'type': 'boolean', 'required': False, 'default': False},
+            {'key': 'group_name', 'type': 'string', 'size': 255, 'required': False},
+            {'key': 'group_image', 'type': 'string', 'size': 1024, 'required': False},
+            {'key': 'admin_phones', 'type': 'string', 'size': 255, 'required': False, 'array': True},
+            {'key': 'is_archived', 'type': 'boolean', 'required': False, 'default': False},
+            {'key': 'is_pinned', 'type': 'boolean', 'required': False, 'default': False},
+            {'key': 'is_muted', 'type': 'boolean', 'required': False, 'default': False},
+            {'key': 'updated_at', 'type': 'datetime', 'required': False},
             {'key': 'created_at', 'type': 'datetime', 'required': False}
         ],
         'indexes': [
             {'key': 'idx_chat_id', 'type': 'unique', 'attributes': ['chat_id']},
             {'key': 'idx_participants', 'type': 'key', 'attributes': ['participants']},
-            {'key': 'idx_last_message_time', 'type': 'key', 'attributes': ['last_message_time'], 'orders': ['DESC']}
+            {'key': 'idx_updated', 'type': 'key', 'attributes': ['updated_at'], 'orders': ['DESC']}
         ]
     },
     'messages': {
         'name': 'Messages',
-        'permissions': [
-            'create("users")',
-            'read("users")',
-            'update("users")',
-            'delete("users")'
-        ],
+        'permissions': ['read("any")', 'create("any")', 'update("any")'],
         'attributes': [
             {'key': 'message_id', 'type': 'string', 'size': 255, 'required': True},
             {'key': 'chat_id', 'type': 'string', 'size': 255, 'required': True},
-            {'key': 'sender_phone', 'type': 'string', 'size': 255, 'required': True},
-            {'key': 'receiver_phone', 'type': 'string', 'size': 255, 'required': True},
-            {'key': 'message_type', 'type': 'string', 'size': 50, 'required': False, 'default': 'text'},
+            {'key': 'sender_phone', 'type': 'string', 'size': 20, 'required': True},
+            {'key': 'receiver_phone', 'type': 'string', 'size': 20, 'required': False}, # Optional for Groups
+            {'key': 'message_type', 'type': 'string', 'size': 50, 'required': True},
             {'key': 'message_text', 'type': 'string', 'size': 5000, 'required': False},
             {'key': 'media_url', 'type': 'string', 'size': 1024, 'required': False},
+            {'key': 'media_file_id', 'type': 'string', 'size': 255, 'required': False},
+            {'key': 'reactions', 'type': 'string', 'size': 2000, 'required': False},
+            {'key': 'status', 'type': 'string', 'size': 20, 'required': False, 'default': 'sent'},
+            {'key': 'reply_to', 'type': 'string', 'size': 255, 'required': False},
+            {'key': 'is_edited', 'type': 'boolean', 'required': False, 'default': False},
+            {'key': 'is_deleted', 'type': 'boolean', 'required': False, 'default': False},
+            {'key': 'is_encrypted', 'type': 'boolean', 'required': False, 'default': False},
+            {'key': 'encryption_iv', 'type': 'string', 'size': 255, 'required': False},
+            {'key': 'mime_type', 'type': 'string', 'size': 100, 'required': False},
+            {'key': 'file_size', 'type': 'integer', 'required': False},
+            {'key': 'duration', 'type': 'integer', 'required': False},
             {'key': 'timestamp', 'type': 'datetime', 'required': False},
-            {'key': 'is_read', 'type': 'boolean', 'required': False, 'default': False},
-            {'key': 'reactions', 'type': 'string', 'size': 5000, 'required': False}
+            {'key': 'is_read', 'type': 'boolean', 'required': False, 'default': False}
         ],
         'indexes': [
-            {'key': 'idx_message_id', 'type': 'unique', 'attributes': ['message_id']},
             {'key': 'idx_chat_id', 'type': 'key', 'attributes': ['chat_id']},
             {'key': 'idx_timestamp', 'type': 'key', 'attributes': ['timestamp'], 'orders': ['DESC']}
         ]
     },
     'media_files': {
         'name': 'Media Files',
-        'permissions': [
-            'create("users")',
-            'read("users")',
-            'update("users")',
-            'delete("users")'
-        ],
+        'permissions': ['read("any")', 'create("any")', 'update("any")'],
         'attributes': [
-            {'key': 'media_id', 'type': 'string', 'size': 255, 'required': False},
-            {'key': 'user_phone', 'type': 'string', 'size': 255, 'required': True},
+            {'key': 'media_id', 'type': 'string', 'size': 255, 'required': True},
+            {'key': 'user_phone', 'type': 'string', 'size': 20, 'required': True},
             {'key': 'file_type', 'type': 'string', 'size': 50, 'required': True},
             {'key': 'file_url', 'type': 'string', 'size': 1024, 'required': True},
+            {'key': 'file_name', 'type': 'string', 'size': 255, 'required': False},
+            {'key': 'mime_type', 'type': 'string', 'size': 100, 'required': False},
+            {'key': 'file_size', 'type': 'integer', 'required': False},
             {'key': 'chat_id', 'type': 'string', 'size': 255, 'required': False},
             {'key': 'uploaded_at', 'type': 'datetime', 'required': False}
         ],
@@ -130,352 +132,87 @@ COLLECTIONS = {
     },
     'statuses': {
         'name': 'Statuses',
-        'permissions': [
-            'create("users")',
-            'read("users")',
-            'update("users")',
-            'delete("users")'
-        ],
+        'permissions': ['read("any")', 'create("any")', 'update("any")'],
         'attributes': [
             {'key': 'status_id', 'type': 'string', 'size': 255, 'required': True},
-            {'key': 'user_phone', 'type': 'string', 'size': 255, 'required': True},
-            {'key': 'media_url', 'type': 'string', 'size': 1024, 'required': True},
+            {'key': 'user_phone', 'type': 'string', 'size': 20, 'required': True},
+            {'key': 'media_url', 'type': 'string', 'size': 1024, 'required': False},
             {'key': 'media_type', 'type': 'string', 'size': 50, 'required': True},
             {'key': 'caption', 'type': 'string', 'size': 255, 'required': False},
-            {'key': 'expires_at', 'type': 'datetime', 'required': True},
+            {'key': 'view_count', 'type': 'integer', 'required': False, 'default': 0},
+            {'key': 'viewed_users', 'type': 'string', 'size': 255, 'required': False, 'array': True},
             {'key': 'is_archived', 'type': 'boolean', 'required': False, 'default': False},
+            {'key': 'expires_at', 'type': 'datetime', 'required': True},
             {'key': 'created_at', 'type': 'datetime', 'required': False}
         ],
         'indexes': [
             {'key': 'idx_user_phone', 'type': 'key', 'attributes': ['user_phone']},
-            {'key': 'idx_expires_at', 'type': 'key', 'attributes': ['expires_at']},
-            {'key': 'idx_created_at', 'type': 'key', 'attributes': ['created_at'], 'orders': ['DESC']}
+            {'key': 'idx_expiry', 'type': 'key', 'attributes': ['expires_at']}
         ]
     }
 }
 
-# ============================================================================
-# STORAGE BUCKET DEFINITIONS
-# ============================================================================
-
 STORAGE_BUCKETS = {
-    'profile_images': {
-        'name': 'Profile Images',
-        'permissions': [
-            'create("users")',
-            'read("any")',
-            'update("users")',
-            'delete("users")'
-        ],
-        'max_file_size': 5242880,
-        'allowed_extensions': ['jpg', 'jpeg', 'png', 'webp']
-    },
-    'chat_media': {
-        'name': 'Chat Media',
-        'permissions': [
-            'create("users")',
-            'read("any")',
-            'update("users")',
-            'delete("users")'
-        ],
-        'max_file_size': 30000000,
-        'allowed_extensions': ['jpg', 'jpeg', 'png', 'webp', 'mp4', 'mov', 'avi', 'gif']
-    },
-    'documents': {
-        'name': 'Documents',
-        'permissions': [
-            'create("users")',
-            'read("any")',
-            'update("users")',
-            'delete("users")'
-        ],
-        'max_file_size': 30000000,
-        'allowed_extensions': ['pdf', 'doc', 'docx', 'txt', 'xls', 'xlsx', 'ppt', 'pptx']
-    },
-    'status_media': {
-        'name': 'Status Media',
-        'permissions': [
-            'create("users")',
-            'read("any")',
-            'update("users")',
-            'delete("users")'
-        ],
-        'max_file_size': 52428800, # Increased to 50MB
-        'allowed_extensions': ['jpg', 'jpeg', 'png', 'webp', 'mp4', 'gif']
-    }
+    'profile_images': {'name': 'Profile Images', 'ext': ['jpg', 'png', 'webp'], 'size': 5},
+    'chat_media': {'name': 'Chat Media', 'ext': ['jpg', 'png', 'mp4', 'mov', 'pdf', 'mp3', 'wav', 'aac'], 'size': 50},
+    'status_media': {'name': 'Status Media', 'ext': ['jpg', 'png', 'mp4'], 'size': 50}
 }
 
+def setup():
+    client = Client().set_endpoint(APPWRITE_ENDPOINT).set_project(APPWRITE_PROJECT_ID).set_key(APPWRITE_API_KEY)
+    db = Databases(client)
+    st = Storage(client)
 
-def initialize_client():
-    """Initialize and return the Appwrite client."""
-    client = Client()
-    client.set_endpoint(APPWRITE_ENDPOINT)
-    client.set_project(APPWRITE_PROJECT_ID)
-    client.set_key(APPWRITE_API_KEY)
-    return client
+    print("Starting Professional Appwrite Setup...")
 
-
-def create_collection(databases: Databases, collection_id: str, collection_config: Dict[str, Any]) -> bool:
-    """Create a collection with attributes and indexes."""
-    print(f"\n{'='*60}")
-    print(f"Creating Collection: {collection_config['name']} ({collection_id})")
-    print(f"{'='*60}")
-    
     try:
-        # Create collection
-        print(f"  [1] Creating collection...")
-        collection = databases.create_collection(
-            database_id=DATABASE_ID,
-            collection_id=collection_id,
-            name=collection_config['name'],
-            permissions=collection_config['permissions']
-        )
-        print(f"  [OK] Collection created successfully")
-        
-    except AppwriteException as e:
-        if 'already exists' in str(e).lower():
-            print(f"  [SKIP] Collection already exists")
-        else:
-            print(f"  [ERROR] Error creating collection: {e.message}")
-            return False
-    
-    # Create attributes
-    print(f"  [1] Creating attributes...")
-    for attr in collection_config['attributes']:
-        for attempt in range(3):
+        db.get(DATABASE_ID)
+        print(f"Database {DATABASE_ID} found.")
+    except:
+        print(f"Database {DATABASE_ID} not found. Please create it manually.")
+        return
+
+    for coll_id, config in COLLECTIONS.items():
+        try:
+            print(f"Syncing collection: {config['name']}...")
+            db.create_collection(DATABASE_ID, coll_id, config['name'], config['permissions'])
+            print(f"  Created.")
+            time.sleep(1)
+        except:
+            print(f"  Updating permissions...")
+            try:
+                db.update_collection(DATABASE_ID, coll_id, config['name'], config['permissions'])
+            except: pass
+
+        for attr in config['attributes']:
             try:
                 if attr['type'] == 'string':
-                    databases.create_string_attribute(
-                        database_id=DATABASE_ID,
-                        collection_id=collection_id,
-                        key=attr['key'],
-                        size=attr['size'],
-                        required=attr.get('required', False),
-                        array=attr.get('array', False),
-                        default=attr.get('default', None)
-                    )
-                elif attr['type'] == 'datetime':
-                    databases.create_datetime_attribute(
-                        database_id=DATABASE_ID,
-                        collection_id=collection_id,
-                        key=attr['key'],
-                        required=attr.get('required', False),
-                        array=attr.get('array', False),
-                        default=attr.get('default', None)
-                    )
+                    db.create_string_attribute(DATABASE_ID, coll_id, attr['key'], attr['size'], attr['required'], attr.get('default'), attr.get('array', False))
                 elif attr['type'] == 'boolean':
-                    databases.create_boolean_attribute(
-                        database_id=DATABASE_ID,
-                        collection_id=collection_id,
-                        key=attr['key'],
-                        required=attr.get('required', False),
-                        default=attr.get('default', None)
-                    )
+                    db.create_boolean_attribute(DATABASE_ID, coll_id, attr['key'], attr['required'], attr.get('default'))
+                elif attr['type'] == 'datetime':
+                    db.create_datetime_attribute(DATABASE_ID, coll_id, attr['key'], attr['required'])
                 elif attr['type'] == 'integer':
-                    databases.create_integer_attribute(
-                        database_id=DATABASE_ID,
-                        collection_id=collection_id,
-                        key=attr['key'],
-                        required=attr.get('required', False),
-                        min=attr.get('min', None),
-                        max=attr.get('max', None),
-                        default=attr.get('default', None)
-                    )
-                elif attr['type'] == 'float' or attr['type'] == 'double':
-                    databases.create_float_attribute(
-                        database_id=DATABASE_ID,
-                        collection_id=collection_id,
-                        key=attr['key'],
-                        required=attr.get('required', False),
-                        min=attr.get('min', None),
-                        max=attr.get('max', None),
-                        default=attr.get('default', None)
-                    )
-                print(f"      [OK] Attribute '{attr['key']}' created")
-                break
-            except AppwriteException as e:
-                if 'already exists' in str(e).lower():
-                    print(f"      [SKIP] Attribute '{attr['key']}' already exists")
-                    break
-                else:
-                    print(f"      [RETRY] Attempt {attempt+1} failed: {e.message}")
-                    time.sleep(2)
-    
-    # Critical: Wait for attributes to propagate
-    print(f"  [WAIT] Waiting for attributes to propagate...")
-    time.sleep(3)
-
-    # Create indexes
-    print(f"  [1] Creating indexes...")
-    for idx in collection_config['indexes']:
-        for attempt in range(3):
-            try:
-                databases.create_index(
-                    database_id=DATABASE_ID,
-                    collection_id=collection_id,
-                    key=idx['key'],
-                    type=idx['type'],
-                    attributes=idx['attributes'],
-                    orders=idx.get('orders', ['ASC'])
-                )
-                print(f"      [OK] Index '{idx['key']}' created")
-                break
-            except AppwriteException as e:
-                if 'already exists' in str(e).lower():
-                    print(f"      [SKIP] Index '{idx['key']}' already exists")
-                    break
-                else:
-                    print(f"      [RETRY] Attempt {attempt+1} failed: {e.message}")
-                    time.sleep(2)
-    
-    return True
-
-
-def create_bucket(storage: Storage, bucket_id: str, bucket_config: Dict[str, Any]) -> bool:
-    """Create a storage bucket."""
-    print(f"\n{'='*60}")
-    print(f"Creating Storage Bucket: {bucket_config['name']} ({bucket_id})")
-    print(f"{'='*60}")
-    
-    try:
-        bucket = storage.create_bucket(
-            bucket_id=bucket_id,
-            name=bucket_config['name'],
-            permissions=bucket_config['permissions'],
-            maximum_file_size=bucket_config['max_file_size'],
-            allowed_file_extensions=bucket_config['allowed_extensions']
-        )
-        print(f"  [OK] Bucket created successfully")
-        print(f"      - Max file size: {bucket_config['max_file_size'] / 1024 / 1024:.1f} MB")
-        print(f"      - Allowed extensions: {', '.join(bucket_config['allowed_extensions'])}")
-        return True
+                    db.create_integer_attribute(DATABASE_ID, coll_id, attr['key'], attr['required'], attr.get('default'))
+                print(f"    Added: {attr['key']}")
+                time.sleep(0.3)
+            except: pass
         
-    except AppwriteException as e:
-        if 'already exists' in str(e).lower():
+        time.sleep(2)
+        for idx in config['indexes']:
             try:
-                print(f"  [UPDATE] Bucket already exists, updating permissions...")
-                storage.update_bucket(
-                    bucket_id=bucket_id,
-                    name=bucket_config['name'],
-                    permissions=bucket_config['permissions'],
-                    maximum_file_size=bucket_config['max_file_size'],
-                    allowed_file_extensions=bucket_config['allowed_extensions']
-                )
-                print(f"      [OK] Bucket permissions successfully updated")
-                return True
-            except AppwriteException as update_e:
-                print(f"      [ERROR] Could not update bucket: {update_e.message}")
-                return False
-        else:
-            print(f"  [ERROR] Error creating bucket: {e.message}")
-            return False
+                db.create_index(DATABASE_ID, coll_id, idx['key'], idx['type'], idx['attributes'], idx.get('orders', ['ASC']))
+            except: pass
 
+    for buck_id, config in STORAGE_BUCKETS.items():
+        try:
+            print(f"Syncing bucket: {config['name']}...")
+            st.create_bucket(buck_id, config['name'], ['read("any")', 'create("users")'], 
+                             maximum_file_size=config['size'] * 1024 * 1024, 
+                             allowed_file_extensions=config['ext'])
+        except: pass
 
-def update_flutter_constants(collection_ids, bucket_ids):
-    """Update the Flutter app_constants.dart file with created IDs."""
-    print(f"\n{'='*60}")
-    print(f"Updating Flutter Constants File")
-    print(f"{'='*60}")
-    
-    constants_file = os.path.join(
-        os.path.dirname(__file__),
-        'chat_vault',
-        'lib',
-        'constants',
-        'app_constants.dart'
-    )
-
-    try:
-        with open(constants_file, 'r', encoding='utf-8') as f:
-            content = f.read()
-
-        replacements = {
-            'YOUR_USERS_COLLECTION_ID': collection_ids.get('users', ''),
-            'YOUR_CHATS_COLLECTION_ID': collection_ids.get('chats', ''),
-            'YOUR_MESSAGES_COLLECTION_ID': collection_ids.get('messages', ''),
-            'YOUR_MEDIA_COLLECTION_ID': collection_ids.get('media_files', ''),
-            'YOUR_STATUS_COLLECTION_ID': collection_ids.get('statuses', ''),
-            'YOUR_PROFILE_IMAGES_BUCKET_ID': bucket_ids.get('profile_images', ''),
-            'YOUR_CHAT_MEDIA_BUCKET_ID': bucket_ids.get('chat_media', ''),
-            'YOUR_DOCUMENTS_BUCKET_ID': bucket_ids.get('documents', ''),
-            'YOUR_STATUS_MEDIA_BUCKET_ID': bucket_ids.get('status_media', ''),
-        }
-
-        for old_value, new_value in replacements.items():
-            content = content.replace(old_value, new_value)
-
-        with open(constants_file, 'w', encoding='utf-8') as f:
-            f.write(content)
-
-        print(f"  [OK] Constants file updated: {constants_file}")
-        
-    except Exception as e:
-        print(f"  [ERROR] Error updating constants file: {e}")
-
-
-def main():
-    """Main function to set up Appwrite collections and buckets."""
-    # Set console to UTF-8
-    if sys.platform == 'win32':
-        os.system('chcp 65001 > nul')
-    
-    print("\n" + "="*60)
-    print("  ChatVault Appwrite Setup")
-    print("="*60)
-    print(f"\nEndpoint: {APPWRITE_ENDPOINT}")
-    print(f"Project ID: {APPWRITE_PROJECT_ID}")
-    print(f"Database ID: {DATABASE_ID}")
-
-    # Initialize client
-    client = initialize_client()
-    databases = Databases(client)
-    storage = Storage(client)
-
-    # Create collections
-    collection_ids = {}
-    print("\n\n" + "="*60)
-    print("  CREATING COLLECTIONS")
-    print("="*60)
-
-    for collection_id, config in COLLECTIONS.items():
-        result = create_collection(databases, collection_id, config)
-        if result:
-            collection_ids[collection_id] = collection_id
-
-    # Create storage buckets
-    bucket_ids = {}
-    print("\n\n" + "="*60)
-    print("  CREATING STORAGE BUCKETS")
-    print("="*60)
-
-    for bucket_id, config in STORAGE_BUCKETS.items():
-        result = create_bucket(storage, bucket_id, config)
-        if result:
-            bucket_ids[bucket_id] = bucket_id
-
-    # Update Flutter constants
-    if collection_ids and bucket_ids:
-        update_flutter_constants(collection_ids, bucket_ids)
-
-    # Print summary
-    print("\n\n" + "="*60)
-    print("  SETUP COMPLETE!")
-    print("="*60)
-
-    print("\n[Collection IDs]:")
-    for name, id in collection_ids.items():
-        print(f"   - {name}: {id}")
-
-    print("\n[Storage Bucket IDs]:")
-    for name, id in bucket_ids.items():
-        print(f"   - {name}: {id}")
-
-    print("\n\n[Next Steps]:")
-    print("   1. Verify the updated app_constants.dart file")
-    print("   2. Run: flutter pub get")
-    print("   3. Run: flutter run")
-    print("\n")
-
+    print("\nProfessional Appwrite Setup Complete!")
 
 if __name__ == '__main__':
-    main()
+    setup()

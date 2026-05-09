@@ -1,12 +1,21 @@
+import 'package:appwrite/models.dart';
+import '../core/constants/enums.dart';
+import '../core/utils/model_helpers.dart';
+
 class StatusModel {
   final String? statusId;
   final String userPhone;
   final String mediaUrl;
-  final String mediaType; // 'image', 'video', 'text'
+  final StatusType mediaType; // text, image, video
   final String? caption;
   final DateTime expiresAt;
-  final bool? isArchived;
+  final bool isArchived;
   final DateTime? createdAt;
+
+  // Premium Status Features
+  final int viewCount; // Added
+  final List<String> viewedUsers; // Added: List of phone numbers
+  final String? backgroundColor; // Added: For text-only statuses
 
   StatusModel({
     this.statusId,
@@ -17,53 +26,58 @@ class StatusModel {
     required this.expiresAt,
     this.isArchived = false,
     this.createdAt,
+    this.viewCount = 0,
+    this.viewedUsers = const [],
+    this.backgroundColor,
   });
 
-  factory StatusModel.fromMap(Map<String, dynamic> map) {
-    // Safe bool parsing — Appwrite may return null or wrong type
-    bool parseBool(dynamic v) {
-      if (v == null) return false;
-      if (v is bool) return v;
-      if (v is int) return v != 0;
-      if (v is String) return v.toLowerCase() == 'true';
-      return false;
+  factory StatusModel.fromMap(Map<String, dynamic> data) {
+    // Parse status type enum
+    StatusType type = StatusType.image;
+    final typeStr = data['media_type']?.toString().toLowerCase();
+    if (typeStr != null) {
+      type = StatusType.values.firstWhere(
+        (e) => e.name == typeStr,
+        orElse: () => StatusType.image,
+      );
     }
 
-    // Safe DateTime parsing
-    DateTime? parseDate(dynamic v) {
-      if (v == null) return null;
-      try {
-        return DateTime.parse(v.toString());
-      } catch (_) {
-        return null;
-      }
-    }
-
-    final expiresAt = parseDate(map['expires_at']) ?? DateTime.now().add(const Duration(hours: 24));
+    final expiresAt = parseDate(data['expires_at']) ?? 
+        DateTime.now().add(const Duration(hours: 24));
 
     return StatusModel(
-      statusId: map['status_id']?.toString() ?? map['\$id']?.toString(),
-      userPhone: map['user_phone']?.toString() ?? '',
-      mediaUrl: map['media_url']?.toString() ?? '',
-      mediaType: map['media_type']?.toString() ?? 'image',
-      caption: map['caption']?.toString(),
+      statusId: data['status_id']?.toString() ?? data['\$id']?.toString(),
+      userPhone: data['user_phone']?.toString() ?? '',
+      mediaUrl: data['media_url']?.toString() ?? '',
+      mediaType: type,
+      caption: data['caption']?.toString(),
       expiresAt: expiresAt,
-      isArchived: parseBool(map['is_archived']),
-      createdAt: parseDate(map['created_at']),
+      isArchived: parseBool(data['is_archived']),
+      createdAt: parseDate(data['created_at']),
+      viewCount: data['view_count'] is int ? data['view_count'] : 0,
+      viewedUsers: parseStringList(data['viewed_users']),
+      backgroundColor: data['background_color']?.toString(),
     );
+  }
+
+  factory StatusModel.fromDocument(Document doc) {
+    return StatusModel.fromMap(doc.data);
   }
 
   Map<String, dynamic> toMap() {
     final result = <String, dynamic>{
       'user_phone': userPhone,
       'media_url': mediaUrl,
-      'media_type': mediaType,
+      'media_type': mediaType.name,
       'expires_at': expiresAt.toIso8601String(),
-      'is_archived': isArchived ?? false,
+      'is_archived': isArchived,
       'created_at': createdAt?.toIso8601String() ?? DateTime.now().toIso8601String(),
+      'view_count': viewCount,
+      'viewed_users': viewedUsers,
     };
     if (statusId != null) result['status_id'] = statusId;
     if (caption != null) result['caption'] = caption;
+    if (backgroundColor != null) result['background_color'] = backgroundColor;
     return result;
   }
 
@@ -77,15 +91,13 @@ class StatusModel {
 
   /// Get display text for status type
   String get statusTypeDisplay {
-    switch (mediaType.toLowerCase()) {
-      case 'image':
+    switch (mediaType) {
+      case StatusType.image:
         return 'Photo';
-      case 'video':
+      case StatusType.video:
         return 'Video';
-      case 'text':
+      case StatusType.text:
         return 'Text';
-      default:
-        return mediaType;
     }
   }
 
@@ -94,12 +106,40 @@ class StatusModel {
     if (userPhone.isEmpty) {
       return 'User phone is required';
     }
-    if (mediaType == 'text' && (caption == null || caption!.trim().isEmpty)) {
+    if (mediaType == StatusType.text && (caption == null || caption!.trim().isEmpty)) {
       return 'Text status cannot be empty';
     }
-    if (mediaType != 'text' && mediaUrl.isEmpty) {
-      return 'Media URL is required for $mediaType status';
+    if (mediaType != StatusType.text && mediaUrl.isEmpty) {
+      return 'Media URL is required for ${mediaType.name} status';
     }
     return null;
+  }
+
+  StatusModel copyWith({
+    String? statusId,
+    String? userPhone,
+    String? mediaUrl,
+    StatusType? mediaType,
+    String? caption,
+    DateTime? expiresAt,
+    bool? isArchived,
+    DateTime? createdAt,
+    int? viewCount,
+    List<String>? viewedUsers,
+    String? backgroundColor,
+  }) {
+    return StatusModel(
+      statusId: statusId ?? this.statusId,
+      userPhone: userPhone ?? this.userPhone,
+      mediaUrl: mediaUrl ?? this.mediaUrl,
+      mediaType: mediaType ?? this.mediaType,
+      caption: caption ?? this.caption,
+      expiresAt: expiresAt ?? this.expiresAt,
+      isArchived: isArchived ?? this.isArchived,
+      createdAt: createdAt ?? this.createdAt,
+      viewCount: viewCount ?? this.viewCount,
+      viewedUsers: viewedUsers ?? this.viewedUsers,
+      backgroundColor: backgroundColor ?? this.backgroundColor,
+    );
   }
 }

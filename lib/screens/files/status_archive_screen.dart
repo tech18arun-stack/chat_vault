@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/status_provider.dart';
 import '../../models/status_model.dart';
+import '../../constants/app_constants.dart';
 import '../../theme/app_theme.dart';
 import '../chat/status_viewer_screen.dart';
 
@@ -112,7 +113,7 @@ class _StatusArchiveScreenState extends State<StatusArchiveScreen>
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
+                    color: Colors.black.withValues(alpha: 0.05),
                     blurRadius: 20,
                     offset: const Offset(0, 10),
                   ),
@@ -229,6 +230,7 @@ class _StatusArchiveScreenState extends State<StatusArchiveScreen>
                   ),
                   child: CachedNetworkImage(
                     imageUrl: status.mediaUrl,
+                    httpHeaders: AppConstants.appwriteHeaders,
                     fit: BoxFit.cover,
                     placeholder: (context, url) => Container(
                       color: Colors.grey[200],
@@ -314,6 +316,7 @@ class _StatusArchiveScreenState extends State<StatusArchiveScreen>
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
                 child: CachedNetworkImage(
                   imageUrl: status.mediaUrl,
+                  httpHeaders: AppConstants.appwriteHeaders,
                   fit: BoxFit.cover,
                   height: 200,
                   width: double.infinity,
@@ -447,7 +450,7 @@ class _StatusArchiveScreenState extends State<StatusArchiveScreen>
               leading: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.blue.withOpacity(0.1),
+                  color: Colors.blue.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(Icons.visibility_rounded, color: Colors.blue),
@@ -477,7 +480,7 @@ class _StatusArchiveScreenState extends State<StatusArchiveScreen>
               leading: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.green.withOpacity(0.1),
+                  color: Colors.green.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(Icons.share_rounded, color: Colors.green),
@@ -492,7 +495,7 @@ class _StatusArchiveScreenState extends State<StatusArchiveScreen>
               leading: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.red.withOpacity(0.1),
+                  color: Colors.red.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(Icons.delete_outline_rounded, color: Colors.red),
@@ -547,19 +550,27 @@ class _StatusArchiveScreenState extends State<StatusArchiveScreen>
     );
   }
 
-  void _deleteStatus(StatusModel status) {
+  Future<void> _deleteStatus(StatusModel status) async {
     final statusProvider = context.read<StatusProvider>();
-    // Note: You may need to add a delete method to StatusProvider
-    // For now, we'll just show a snackbar
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Status deleted', style: GoogleFonts.inter()),
-        backgroundColor: AppTheme.primaryColor,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        margin: const EdgeInsets.all(16),
-      ),
+    final success = await statusProvider.deleteStatus(
+      status.statusId!,
+      status.mediaUrl,
     );
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            success ? 'Status deleted' : 'Failed to delete status',
+            style: GoogleFonts.inter(),
+          ),
+          backgroundColor: success ? AppTheme.primaryColor : Colors.red,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          margin: const EdgeInsets.all(16),
+        ),
+      );
+    }
   }
 
   String _formatDate(DateTime date) {
