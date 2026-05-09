@@ -35,7 +35,7 @@ void main() async {
       AppwriteService().init();
 
       // Initialize AI Service
-      await AIService().init('AIzaSyAnuwESdrxWHWNtfG60ICSaArTgJNLEZmU');
+      await AIService().init('your key');
 
       runApp(const ChatVaultApp());
     },
